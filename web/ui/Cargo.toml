@@ -11,6 +11,7 @@ publish = false
 
 [dependencies]
 liana-ui = { path = "../../liana-ui" }
+liana-web-ledger = { path = "../ledger" }
 iced = { version = "0.14.0", default-features = false, features = ["webgl", "tiny-skia", "qr_code", "svg", "image", "advanced", "canvas"] }
 bitcoin = "0.32"
 console_error_panic_hook = "0.1"

@@ -16,11 +16,14 @@ enum Message {
     ShowReceive,
     Hide,
     FontLoaded,
+    ConnectLedger,
+    LedgerResult(Result<String, String>),
 }
 
 struct Spike {
     address: String,
     qr: Option<qr_code::Data>,
+    ledger: Option<Result<String, String>>,
 }
 
 const RECEIVE: &str = "tb1qds7ffxxmf3t56f3rum7qdq8lmh3dld2y5egt86qvdpwegenuqnmq2fm2l5";
@@ -34,18 +37,27 @@ impl Spike {
             Spike {
                 address: String::new(),
                 qr: None,
+                ledger: None,
             },
             Task::batch(fonts),
         )
     }
 
-    fn update(&mut self, message: Message) {
+    fn update(&mut self, message: Message) -> Task<Message> {
         match message {
+            Message::ConnectLedger => {
+                self.ledger = Some(Ok(
+                    "Choose your Ledger in the browser window, then open the Bitcoin app.".into(),
+                ));
+                return Task::perform(connect_ledger(), Message::LedgerResult);
+            }
+            Message::LedgerResult(res) => self.ledger = Some(res),
             Message::AddressEdited(a) => self.address = a,
             Message::ShowReceive => self.qr = qr_code::Data::new(RECEIVE.to_uppercase()).ok(),
             Message::Hide => self.qr = None,
             Message::FontLoaded => {}
         }
+        Task::none()
     }
 
     fn view(&self) -> Element<'_, Message> {
@@ -79,6 +91,20 @@ impl Spike {
         ]
         .spacing(8);
 
+        let ledger = column![
+            text::p1_bold("Ledger (USB, Chrome on Android or desktop)"),
+            button::secondary(None, "Connect Ledger").on_press(Message::ConnectLedger),
+            text::p2_regular(match &self.ledger {
+                None if !liana_web_ledger::webusb::WebUsbTransport::is_supported() =>
+                    "This browser has no WebUSB (Safari, Firefox, iPhone). Use QR signing."
+                        .to_string(),
+                None => "Plug in your Ledger and unlock it.".to_string(),
+                Some(Ok(msg)) => msg.clone(),
+                Some(Err(e)) => format!("Ledger error: {e}"),
+            }),
+        ]
+        .spacing(8);
+
         let history = (0..40).fold(
             column![text::p1_bold("Transactions")].spacing(12),
             |col, i| {
@@ -94,15 +120,38 @@ impl Spike {
         );
 
         scrollable(
-            column![text::h3("Liana web spike"), balance, receive, send, history]
-                .spacing(24)
-                .padding(20)
-                .max_width(600),
+            column![
+                text::h3("Liana web spike"),
+                balance,
+                receive,
+                send,
+                ledger,
+                history
+            ]
+            .spacing(24)
+            .padding(20)
+            .max_width(600),
         )
         .width(Length::Fill)
         .height(Length::Fill)
         .into()
     }
+}
+
+/// Open the Ledger over WebUSB and read its master fingerprint through Ledger's Bitcoin client.
+async fn connect_ledger() -> Result<String, String> {
+    use liana_web_ledger::{signer::LedgerSigner, webusb::WebUsbTransport};
+    let transport = WebUsbTransport::request()
+        .await
+        .map_err(|e| format!("{e:?}"))?;
+    let signer = LedgerSigner::new(transport);
+    let fingerprint = signer
+        .master_fingerprint()
+        .await
+        .map_err(|e| format!("{e:?} (is the Bitcoin app open?)"))?;
+    Ok(format!(
+        "Ledger connected. Master fingerprint: {fingerprint}"
+    ))
 }
 
 fn main() -> iced::Result {

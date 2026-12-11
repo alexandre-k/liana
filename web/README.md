@@ -14,6 +14,7 @@ and pick up its security fixes.
 | --- | --- |
 | `core/` | `liana-web-core`: runs upstream `lianad` through its `embed` feature, without threads, in a WebAssembly (WASI) worker. Holds the browser-side Bitcoin backends (a mock for now; compact block filters next). |
 | `ui/` | `liana-web-ui`: spike rendering upstream `liana-ui` components with iced in the browser (WebGL). Sample data only. |
+| `ledger/` | `liana-web-ledger`: Ledger signing over WebUSB (Chrome on Android, desktop Chrome and Edge). Uses Ledger's own `ledger_bitcoin_client` 0.6.2, the same crate and version desktop Liana uses through `async-hwi`; only the USB transport is new. |
 | `scripts/` | Build and run helpers. |
 | `BACKUP.md` | Design of the automatic encrypted backup to Google Drive and iCloud. |
 
@@ -48,6 +49,16 @@ mkdir -p /tmp/liana-web && node ../scripts/run-wasi.mjs \
 backend, creates and stores a spend, and creates a recovery transaction through the
 timelocked path. It must end with `OK`.
 
+## Signing devices
+
+- **QR (iPhone and everywhere):** airgapped devices such as Coldcard Q, Jade, Keystone, Passport, SeedSigner, Krux. Not built yet.
+- **Ledger over USB:** `web/ledger`. iOS has no WebUSB and Ledger has no camera, so this path needs Chrome on Android or a desktop browser with WebUSB. Web Bluetooth for Nano X, Stax and Flex is a later option (also not on iOS). `async-hwi` can't be reused as is because its Ledger support pulls in the native `hidapi` library, so `web/ledger/src/signer.rs` keeps the same thin glue it has (descriptor to wallet policy, signatures into the PSBT) on top of Ledger's client.
+
+```sh
+cd web/ledger && cargo test   # framing and wallet policy tests
+cargo build --target wasm32-unknown-unknown
+```
+
 ## Build the UI spike
 
 ```sh
@@ -60,4 +71,4 @@ cp index.html dist/ && python3 -m http.server -d dist 8000
 ```
 
 Known spike findings: on high-density screens the UI is drawn at 1x and scaled (a workaround in
-`main.rs` fixes the layout but text is blurry), and the receive QR code renders incorrectly.
+`main.rs` fixes the layout but text is blurry), and the receive QR code renders incorrectly. The "Connect Ledger" button opens a Ledger over WebUSB and reads its master fingerprint through Ledger's Bitcoin client, to try the USB path on a real device.
