@@ -3409,6 +3409,7 @@ dependencies = [
  "getrandom 0.2.15",
  "getrandom 0.3.1",
  "iced",
+ "js-sys",
  "liana",
  "liana-gui",
  "liana-ui",
@@ -3419,6 +3420,8 @@ dependencies = [
  "tracing",
  "tracing-wasm",
  "uuid",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]

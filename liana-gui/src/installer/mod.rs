@@ -437,7 +437,10 @@ impl Installer<'_, Message> for LianaInstaller {
             network,
             destination_path.clone(),
             remote_backend.map(RemoteBackend::WithoutWallet).unwrap_or(
-                if matches!(network, Network::Bitcoin | Network::Signet) {
+                // In browsers the wallet always uses the web front end's node (see web/).
+                if matches!(network, Network::Bitcoin | Network::Signet)
+                    && !cfg!(target_arch = "wasm32")
+                {
                     RemoteBackend::Undefined
                 } else {
                     // The step for choosing the backend will be skipped.
@@ -551,6 +554,14 @@ impl Installer<'_, Message> for LianaInstaller {
     }
 }
 
+/// In browsers the daemon runs in a Web Worker, which reports start up errors when the wallet
+/// is loaded.
+#[cfg(target_arch = "wasm32")]
+pub fn daemon_check(_cfg: lianad::config::Config) -> Result<(), Error> {
+    Ok(())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 pub fn daemon_check(cfg: lianad::config::Config) -> Result<(), Error> {
     // Start Daemon to check correctness of installation
     match lianad::DaemonHandle::start_default(cfg, false) {
@@ -977,14 +988,11 @@ pub fn extract_daemon_config(ctx: &Context, settings: &WalletSettings) -> Result
         .liana_directory
         .network_directory(ctx.bitcoin_config.network)
         .lianad_data_directory(&settings.wallet_id());
-    data_directory
-        .init()
+    crate::compat::init_daemon_datadir(&data_directory)
         .map_err(|e| Error::CannotCreateDatadir(e.to_string()))?;
 
-    let data_directory = data_directory
-        .path()
-        .to_path_buf()
-        .canonicalize()
+    let data_directory = data_directory.path().to_path_buf();
+    let data_directory = crate::compat::canonicalize(&data_directory)
         .map_err(|e| Error::Unexpected(t!("installer-canonicalize-datadir-failed", error = e)))?;
     let bitcoin_backend = if let Some(BitcoinBackend::Bitcoind(BitcoindConfig {
         rpc_auth: BitcoindRpcAuth::CookieFile(cookie_path),

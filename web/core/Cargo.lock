@@ -617,6 +617,8 @@ dependencies = [
  "liana",
  "lianad",
  "log",
+ "serde_json",
+ "toml",
 ]
 
 [[package]]

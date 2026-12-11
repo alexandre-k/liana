@@ -1,4 +1,9 @@
 pub mod client;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod embedded;
+/// In browsers the daemon runs in a Web Worker.
+#[cfg(target_arch = "wasm32")]
+#[path = "web.rs"]
 pub mod embedded;
 pub mod model;
 

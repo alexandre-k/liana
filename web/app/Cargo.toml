@@ -18,6 +18,9 @@ console_log = "1"
 log = "0.4"
 tracing-wasm = "0.2"
 tracing = "0.1"
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+web-sys = { version = "0.3", features = ["Worker", "WorkerOptions", "WorkerType", "MessageEvent"] }
 # Pick the browser random source for both getrandom versions in the tree.
 getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
 # Browser features for crates deep in liana-gui's tree (feature unification, no upstream change).

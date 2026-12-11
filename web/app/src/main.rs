@@ -12,6 +12,8 @@ use liana_gui::{
 };
 use liana_ui::theme;
 
+mod worker;
+
 /// Root of the browser's virtual file system (see `liana_gui::compat`).
 const DATADIR: &str = "/liana";
 
@@ -25,6 +27,9 @@ fn main() -> iced::Result {
             .build(),
     );
     let _ = rustls::crypto::ring::default_provider().install_default();
+    if let Err(e) = worker::connect() {
+        log::error!("Failed to start the daemon worker: {e:?}");
+    }
 
     let config = Config::new(
         LianaDirectory::new(DATADIR.into()),

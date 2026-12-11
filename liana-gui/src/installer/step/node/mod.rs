@@ -249,6 +249,7 @@ impl Step for DefineNode {
     }
 
     fn skip(&self, ctx: &Context) -> bool {
-        !ctx.bitcoind_is_external || ctx.remote_backend.is_some()
+        // Browsers use the web front end's node.
+        cfg!(target_arch = "wasm32") || !ctx.bitcoind_is_external || ctx.remote_backend.is_some()
     }
 }

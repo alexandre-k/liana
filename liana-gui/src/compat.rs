@@ -37,6 +37,24 @@ pub fn path_exists(path: &std::path::Path) -> bool {
     return std_fs::exists(path).unwrap_or(false);
 }
 
+/// Like `lianad::datadir::DataDirectory::init`, also for the browser's virtual file system.
+pub fn init_daemon_datadir(
+    datadir: &lianad::datadir::DataDirectory,
+) -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(not(target_arch = "wasm32"))]
+    return datadir.init().map_err(|e| e.into());
+    #[cfg(target_arch = "wasm32")]
+    return std_fs::create_dir_all(datadir.path()).map_err(|e| e.into());
+}
+
+/// Like `Path::canonicalize`. Browser paths are already absolute and have no links.
+pub fn canonicalize(path: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
+    #[cfg(not(target_arch = "wasm32"))]
+    return path.canonicalize();
+    #[cfg(target_arch = "wasm32")]
+    return Ok(path.to_path_buf());
+}
+
 /// Like `lianad::config::Config::from_file`, also for the browser's virtual file system.
 pub fn read_daemon_config(
     path: std::path::PathBuf,

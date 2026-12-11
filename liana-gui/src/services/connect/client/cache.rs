@@ -46,7 +46,7 @@ impl ConnectCache {
         let mut path = network_dir.path().to_path_buf();
         path.push(CONNECT_CACHE_FILENAME);
 
-        std::fs::read(path)
+        crate::compat::std_fs::read(path)
             .map_err(|e| match e.kind() {
                 std::io::ErrorKind::NotFound => ConnectCacheError::NotFound,
                 _ => ConnectCacheError::ReadingFile(format!("Reading settings file: {e}")),
