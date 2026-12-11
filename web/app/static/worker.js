@@ -3,6 +3,9 @@
 //
 // Messages from the page: { id, kind, body } with kind 0 = start (daemon.toml), 1 = stop,
 // 2 = JSON-RPC request. Answers: { id, ok } or { id, err }.
+//
+// The daemon reads the chain from the user's node, under `node/` next to the app: Bitcoin Core's
+// REST interface (`node/rest/...`) and a `node/broadcast` endpoint (see web/core/src/cbf.rs).
 import {
   WASI,
   File,
@@ -17,6 +20,7 @@ const CALL_STOP = 1;
 const CALL_RPC = 2;
 const CALL_POLL = 3;
 const POLL_INTERVAL_MS = 30_000;
+const NODE_BASE = new URL("./node/", self.location.href).href;
 
 // --- Persistence: every file of the virtual file system, keyed by path. ---
 
@@ -102,6 +106,44 @@ function buildTree(files) {
   return root;
 }
 
+// --- Requests to the node, made synchronously for the daemon (allowed in workers). ---
+
+function hexToBytes(hex) {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+  return out;
+}
+
+// liana_host.http: the request is a JSON object at (ptr, len). The answer, allocated in the
+// module's memory, is the status as a little-endian u16 then the body; status 0 is a network
+// error, described in the body.
+function hostHttp(ptr, len) {
+  const req = JSON.parse(
+    new TextDecoder().decode(new Uint8Array(exports_.memory.buffer, ptr, len)),
+  );
+  let status = 0;
+  let body;
+  try {
+    const xhr = new XMLHttpRequest();
+    xhr.open(req.method, NODE_BASE + req.path, false);
+    xhr.responseType = "arraybuffer";
+    xhr.send(req.body ? hexToBytes(req.body) : null);
+    status = xhr.status;
+    body = new Uint8Array(xhr.response || new ArrayBuffer(0));
+    if (status === 0) body = new TextEncoder().encode("The node can't be reached");
+  } catch (e) {
+    status = 0;
+    body = new TextEncoder().encode(`The node can't be reached: ${e}`);
+  }
+  const outLen = body.length + 2;
+  const outPtr = exports_.liana_alloc(outLen);
+  const out = new Uint8Array(exports_.memory.buffer, outPtr, outLen);
+  out[0] = status & 0xff;
+  out[1] = status >> 8;
+  out.set(body, 2);
+  return (BigInt(outPtr) << 32n) | BigInt(outLen);
+}
+
 // --- The daemon module. ---
 
 let exports_ = null;
@@ -124,6 +166,7 @@ async function init() {
   const module = await WebAssembly.compileStreaming(fetch("./liana_web_core.wasm"));
   const instance = await WebAssembly.instantiate(module, {
     wasi_snapshot_preview1: wasi.wasiImport,
+    liana_host: { http: hostHttp },
   });
   wasi.initialize(instance);
   exports_ = instance.exports;
@@ -143,15 +186,33 @@ function call(kind, body) {
   return JSON.parse(out);
 }
 
+// Scan new blocks and update the wallet. While there are more blocks to scan (first sync,
+// rescan), poll again right away; otherwise every POLL_INTERVAL_MS.
+let polling = false;
 async function poll() {
+  if (polling) return;
+  polling = true;
+  clearTimeout(pollTimer);
+  let more = false;
   try {
     const res = call(CALL_POLL, "");
-    if (res.err) console.warn("[lianad] poll:", res.err);
+    if (res.err) {
+      console.warn("[lianad] poll:", res.err);
+    } else {
+      const status = JSON.parse(res.ok);
+      more = status.more;
+      if (status.error) console.warn("[lianad] node:", status.error);
+    }
     await saveFiles(db, root);
   } catch (e) {
     console.error("[lianad] poll failed", e);
+  } finally {
+    polling = false;
+    if (started) pollTimer = setTimeout(poll, more ? 0 : POLL_INTERVAL_MS);
   }
 }
+
+let started = false;
 
 const ready = init();
 
@@ -161,15 +222,18 @@ self.onmessage = async (event) => {
     await ready;
     const res = call(kind, body);
     if (kind === CALL_START && res.ok !== undefined) {
-      clearInterval(pollTimer);
-      pollTimer = setInterval(poll, POLL_INTERVAL_MS);
-      await poll();
+      started = true;
+      pollTimer = setTimeout(poll, 0);
     } else if (kind === CALL_STOP) {
-      clearInterval(pollTimer);
+      started = false;
+      clearTimeout(pollTimer);
     }
     await saveFiles(db, root);
     // A broadcast asks for an immediate poll, like the desktop daemon does.
-    if (kind === CALL_RPC && body.includes('"broadcastspend"')) setTimeout(poll, 0);
+    if (kind === CALL_RPC && body.includes('"broadcastspend"')) {
+      clearTimeout(pollTimer);
+      pollTimer = setTimeout(poll, 0);
+    }
     self.postMessage({ id, ...res });
   } catch (e) {
     self.postMessage({ id, err: String(e && e.stack ? e.stack : e) });

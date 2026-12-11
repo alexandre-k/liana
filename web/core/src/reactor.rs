@@ -6,20 +6,27 @@
 //!   written by the GUI (`daemon.toml`).
 //! - [`CALL_STOP`]: stop the daemon.
 //! - [`CALL_RPC`]: a JSON-RPC request, answered by the daemon's own JSON-RPC handler.
-//! - [`CALL_POLL`]: update the wallet from the Bitcoin backend, like the daemon's poller does.
+//! - [`CALL_POLL`]: scan new blocks for a bounded time, then update the wallet like the daemon's
+//!   poller does. Answers `{"more": bool, "error": string|null}` as a string: `more` asks to be
+//!   called again right away, as there are more blocks to scan.
 
-use std::cell::RefCell;
+use std::{cell::RefCell, time::Duration};
 
 use lianad::config::Config;
 use lianad::embed::EmbeddedDaemon;
+
+use crate::cbf;
 
 pub const CALL_START: u32 = 0;
 pub const CALL_STOP: u32 = 1;
 pub const CALL_RPC: u32 = 2;
 pub const CALL_POLL: u32 = 3;
 
+/// How long a poll scans blocks before giving the worker back, so that it stays responsive.
+const SCAN_BUDGET: Duration = Duration::from_millis(1500);
+
 thread_local! {
-    static DAEMON: RefCell<Option<EmbeddedDaemon>> = const { RefCell::new(None) };
+    static DAEMON: RefCell<Option<(EmbeddedDaemon, cbf::Handle)>> = const { RefCell::new(None) };
     /// Why the last start failed, reported to the calls that follow.
     static START_ERROR: RefCell<Option<String>> = const { RefCell::new(None) };
 }
@@ -34,17 +41,17 @@ fn try_start(body: &str) -> Result<String, String> {
     let config: Config =
         toml::from_str(body).map_err(|e| format!("Parsing daemon configuration: {e}"))?;
     config.check().map_err(|e| e.to_string())?;
-    let backend = crate::backend::from_config(&config)?;
+    let (backend, handle) = crate::backend::from_config(&config)?;
     let daemon = EmbeddedDaemon::start(config, backend).map_err(|e| e.to_string())?;
-    DAEMON.with(|d| *d.borrow_mut() = Some(daemon));
+    DAEMON.with(|d| *d.borrow_mut() = Some((daemon, handle)));
     Ok(String::new())
 }
 
-fn with_daemon<T>(f: impl FnOnce(&mut EmbeddedDaemon) -> T) -> Result<T, String> {
+fn with_daemon<T>(f: impl FnOnce(&mut EmbeddedDaemon, &cbf::Handle) -> T) -> Result<T, String> {
     DAEMON.with(|d| {
         d.borrow_mut()
             .as_mut()
-            .map(f)
+            .map(|(daemon, handle)| f(daemon, handle))
             .ok_or_else(|| {
                 START_ERROR
                     .with(|e| e.borrow().clone())
@@ -62,10 +69,23 @@ pub fn call(kind: u32, body: &str) -> Result<String, String> {
             DAEMON.with(|d| d.borrow_mut().take());
             Ok(String::new())
         }
-        CALL_RPC => with_daemon(|d| d.handle_json_rpc(body)),
-        CALL_POLL => with_daemon(|d| d.poll().to_string()),
+        CALL_RPC => with_daemon(|d, _| d.handle_json_rpc(body)),
+        CALL_POLL => with_daemon(poll),
         _ => Err(format!("Unknown call {kind}")),
     }
+}
+
+fn poll(daemon: &mut EmbeddedDaemon, handle: &cbf::Handle) -> String {
+    let (more, error) = match handle.step(SCAN_BUDGET) {
+        Ok(more) => (more, None),
+        Err(e) => {
+            log::warn!("Scanning the chain: {e}");
+            (false, Some(e))
+        }
+    };
+    // Also when the node can't be reached: the poller then works with what the backend knows.
+    let synced = daemon.poll();
+    serde_json::json!({ "more": more || (!synced && error.is_none()), "error": error }).to_string()
 }
 
 /// Allocate `len` bytes for the worker to write a request into.

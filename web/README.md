@@ -12,7 +12,7 @@ and pick up its security fixes.
 
 | Path | What it is |
 | --- | --- |
-| `core/` | `liana-web-core`: runs upstream `lianad` through its `embed` feature, without threads, in a WebAssembly (WASI) worker. Holds the browser-side Bitcoin backends (a mock for now; compact block filters next). |
+| `core/` | `liana-web-core`: runs upstream `lianad` through its `embed` feature, without threads, in a WebAssembly (WASI) worker. Holds the browser-side Bitcoin backend: BIP157/158 compact block filters from your own node (`src/cbf.rs`). |
 | `ui/` | `liana-web-ui`: spike rendering upstream `liana-ui` components with iced in the browser (WebGL). Sample data only. |
 | `ledger/` | `liana-web-ledger`: Ledger signing over WebUSB (Chrome on Android, desktop Chrome and Edge). Uses Ledger's own `ledger_bitcoin_client` 0.6.2, the same crate and version desktop Liana uses through `async-hwi`; only the USB transport is new. |
 | `scripts/` | Build and run helpers. |
@@ -33,6 +33,28 @@ All in `lianad`, none of them changing behaviour on desktop:
 - `src/jsonrpc/server/mod.rs`: `#[cfg(windows)]` widened to `#[cfg(not(unix))]` on the
   placeholder `run` function.
 - `Cargo.toml`: the `embed` feature, and `bdk_electrum` moved to non-WebAssembly targets.
+
+## Your node
+
+The wallet reads the chain from your own Bitcoin Core node, served under `node/` next to the app
+(same origin, so no CORS and no credentials in the browser):
+
+| Path | Served by |
+| --- | --- |
+| `node/rest/...` | Bitcoin Core's REST interface, proxied as is. The node needs `rest=1` and `blockfilterindex=1`. Used: `chaininfo.json`, `blockhashbyheight/<h>.bin`, `headers/<hash>.bin?count=<n>`, `blockfilter/basic/<hash>.bin`, `block/<hash>.bin`, `tx/<txid>.bin`. Only `GET`. |
+| `POST node/broadcast` | A small proxy that passes the body (raw transaction hex) to `sendrawtransaction` and answers 200 with the txid, or an error status with bitcoind's message. Keeps RPC credentials on the server. |
+
+A new wallet starts watching at the node's tip. Past transactions of an imported wallet are found
+with Settings > Node > Blockchain rescan, like with upstream's bitcoind backend. First version
+limits: incoming payments show once confirmed (the wallet's own transactions show right away),
+and there's no mempool data for fee bumping.
+
+To try the app without a node, `web/core`'s `testnode_server` serves the built app and a fake
+signet node, with `POST /control/pay?address=..&sat=..` and `POST /control/mine?n=..`:
+
+```sh
+cd web/core && cargo run --bin testnode_server -- ../app/dist 8767
+```
 
 ## Build and check the wallet core (WASI)
 
