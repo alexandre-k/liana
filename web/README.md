@@ -1,54 +1,38 @@
 # Liana in the browser
 
-Work in progress: a browser version of Liana that friends can use, including on iPhone as a
-home-screen web app.
+A browser version of Liana that friends can use, including on iPhone as a home-screen web app.
+It is Liana's own desktop GUI (`liana-gui`) and daemon (`lianad`), built for WebAssembly.
 
-**Rule for this directory:** only the user interface and the glue around it are new. Building,
-signing-related checks and broadcasting of transactions, descriptors and coin selection all come
-unchanged from the upstream `liana` and `lianad` crates, so this fork can be rebased on upstream
-and pick up its security fixes.
+**Rule for this fork:** building, checking and broadcasting transactions, descriptors, coin
+selection, recovery paths and every screen come unchanged from upstream. What is new is the
+platform glue a browser needs: storage, a worker for the daemon, a Bitcoin backend reading your
+own node, and input bridges. Upstream files are only touched with small `cfg(target_arch =
+"wasm32")` shims (listed below), so the fork can be rebased on upstream and pick up its fixes.
 
-## Layout
+## How it fits together
+
+```
+Browser tab
+├── liana-gui (web/app)               Liana's screens, iced on WebGL2
+│   ├── compat (liana-gui/src/compat.rs)   files in localStorage, timers, downloads, file picker
+│   ├── daemon/web.rs                   lianad's API, as JSON-RPC to the worker
+│   ├── textbridge                      phone keyboard, copy and paste
+│   └── hw::web + web/ledger            Ledger over WebUSB, through async-hwi's Ledger code
+└── Web Worker (web/app/static/worker.js)
+    └── lianad (web/core, wasm32-wasip1)    upstream daemon and SQLite, files saved to IndexedDB
+        └── compact filters backend (web/core/src/cbf.rs)
+              └── your node, same origin: node/rest/* and node/broadcast
+```
 
 | Path | What it is |
 | --- | --- |
-| `core/` | `liana-web-core`: runs upstream `lianad` through its `embed` feature, without threads, in a WebAssembly (WASI) worker. Holds the browser-side Bitcoin backend: BIP157/158 compact block filters from your own node (`src/cbf.rs`). |
-| `ui/` | `liana-web-ui`: spike rendering upstream `liana-ui` components with iced in the browser (WebGL). Sample data only. |
-| `ledger/` | `liana-web-ledger`: Ledger signing over WebUSB (Chrome on Android, desktop Chrome and Edge). Uses Ledger's own `ledger_bitcoin_client` 0.6.2, the same crate and version desktop Liana uses through `async-hwi`; only the USB transport is new. |
-| `scripts/` | Build and run helpers. |
+| `app/` | The app: `liana-gui` started in a browser tab (`src/main.rs`), the worker, the input bridges, the WebUSB Ledger source. `build.sh` builds everything into `app/dist`. |
+| `core/` | `liana-web-core`: upstream `lianad` through its `embed` feature, as a WebAssembly module for the worker, and the compact block filters backend. |
+| `ledger/` | Ledger over WebUSB: the USB transport for Ledger's own Bitcoin client (the same client desktop Liana uses through `async-hwi`). |
+| `app/patches/` | Two third-party crates patched for browsers, used by the web build only: `window_clipboard` (iced's clipboard, browser backend added) and `async-hwi` (its Ledger code without the native USB parts). |
+| `ui/` | The first UI spike (sample data). Superseded by `app/`. |
+| `scripts/` | Build and test helpers. |
 | `BACKUP.md` | Design of the automatic encrypted backup to Google Drive and iCloud. |
-
-Both crates are standalone Cargo workspaces, so the upstream root `Cargo.toml` is untouched.
-Their `Cargo.lock` started as a copy of the root one, to keep dependency versions identical.
-
-## Upstream changes
-
-All in `lianad`, none of them changing behaviour on desktop:
-
-- `src/embed.rs` (new, behind the off-by-default `embed` feature): start the daemon without
-  threads or JSONRPC server, plug in a custom Bitcoin backend, and poll on demand.
-- `src/lib.rs`: the `mod embed` line, and `#[cfg(not(target_family = "wasm"))]` on the
-  Electrum backend, whose client needs OS sockets.
-- `src/bitcoin/mod.rs`: the same `cfg` on the Electrum module and its trait implementation.
-- `src/jsonrpc/server/mod.rs`: `#[cfg(windows)]` widened to `#[cfg(not(unix))]` on the
-  placeholder `run` function.
-- `Cargo.toml`: the `embed` feature, and `bdk_electrum` moved to non-WebAssembly targets.
-
-## Phones: keyboard, copy and paste
-
-iced draws Liana's screens on a canvas, and its browser backend has no on-screen keyboard or
-clipboard support. `app/src/textbridge.rs` tells `app/static/textbridge.js` where the text fields
-are; a tap on one focuses a hidden textarea, which brings up the phone's keyboard, and what is typed
-or pasted there is forwarded to the canvas as key presses. Copy buttons write to the system
-clipboard through `app/patches/window_clipboard` (iced's clipboard crate, with a browser backend
-added; used only by the web build). On narrow screens the app is drawn at down to 75% size so that
-Liana's desktop layouts fit.
-
-## Network
-
-`<meta name="liana-network">` in `app/index.html` sets the network the app opens on; it must match
-the node. `build.sh` writes it from `LIANA_NETWORK` (`bitcoin`, `signet`, `testnet`, `testnet4`,
-`regtest`; default `signet`).
 
 ## Your node
 
@@ -61,57 +45,100 @@ The wallet reads the chain from your own Bitcoin Core node, served under `node/`
 | `POST node/broadcast` | A small proxy that passes the body (raw transaction hex) to `sendrawtransaction` and answers 200 with the txid, or an error status with bitcoind's message. Keeps RPC credentials on the server. |
 
 A new wallet starts watching at the node's tip. Past transactions of an imported wallet are found
-with Settings > Node > Blockchain rescan, like with upstream's bitcoind backend. First version
-limits: incoming payments show once confirmed (the wallet's own transactions show right away),
-and there's no mempool data for fee bumping.
+with Settings > Node > Blockchain rescan, like with upstream's bitcoind backend. Limits of this
+first version: incoming payments show once confirmed (the wallet's own transactions show right
+away), and there's no mempool data for fee bumping (the node rejects a replacement whose fee is
+too low).
 
-To try the app without a node, `web/core`'s `testnode_server` serves the built app and a fake
-signet node, with `POST /control/pay?address=..&sat=..` and `POST /control/mine?n=..`:
+## Network
+
+`<meta name="liana-network">` in `app/index.html` sets the network the app opens on; it must match
+the node. `build.sh` writes it from `LIANA_NETWORK` (`bitcoin`, `signet`, `testnet`, `testnet4`,
+`regtest`; default `signet`).
+
+## Phones: keyboard, copy and paste
+
+iced draws Liana's screens on a canvas, and its browser backend has no on-screen keyboard or
+clipboard support. `app/src/textbridge.rs` tells `app/static/textbridge.js` where the text fields
+are; a tap on one focuses a hidden textarea, which brings up the phone's keyboard, and what is typed
+or pasted there is forwarded to the canvas as key presses. Copy buttons write to the system
+clipboard. On narrow screens the app is drawn at down to 75% size so that Liana's desktop layouts
+fit.
+
+## Files
+
+Exports (backups, descriptors, PSBTs, labels) are downloaded by the browser; imports open the
+browser's file picker. The wallet's own files live in the browser: the GUI's in `localStorage`,
+the daemon's (including its SQLite database) in IndexedDB. Clearing the site's data deletes them,
+so keep the backup (`BACKUP.md`).
+
+## Signing devices
+
+- **Ledger over USB** (desktop Chrome and Edge, Chrome on Android; iPhones have no WebUSB): a
+  "Connect a Ledger" button lets the browser allow the device once; then it shows in Liana's own
+  signing device lists, handled by async-hwi's Ledger code like on desktop.
+- **QR** (iPhone and everywhere; Coldcard Q, Jade, Keystone, Passport, SeedSigner, Krux): not built
+  yet.
+- **Hot keys** are disabled in browsers: the seed would sit in browser storage.
+
+## Upstream files touched
+
+None of these change desktop behaviour. Most are one-line swaps of `std`/`tokio` file and time
+APIs for `liana_gui::compat`, which re-exports them on desktop.
+
+- `liana`: `Cargo.toml` (web-time for browsers), `src/random.rs` (browser clock for extra
+  entropy; the main entropy still comes from getrandom).
+- `lianad`: `Cargo.toml` (`embed` feature, Electrum client native only), `src/embed.rs` (new:
+  the daemon without threads, polled by the caller, and a JSON-RPC entry point), `src/lib.rs`,
+  `src/bitcoin/mod.rs`, `src/jsonrpc/mod.rs`, `src/jsonrpc/server/mod.rs` (cfgs).
+- `liana-connect`: `src/keys/http.rs` (`async_trait(?Send)` on wasm).
+- `liana-gui`:
+  - New: `src/compat.rs` (platform layer), `src/daemon/web.rs` (daemon client for the worker).
+  - `Cargo.toml`: native-only dependencies moved under a target section; browser dependencies.
+  - `src/hw.rs`: Ledger over WebUSB on wasm (`hw::web`), desktop devices native only.
+  - `src/export.rs`: file access through compat; `get_path` downloads and file picker on wasm.
+  - `src/installer/mod.rs`, `src/launcher.rs`, `src/loader.rs`, `src/app/mod.rs`,
+    `src/app/settings/mod.rs`: compat file, runtime and URL calls; no node setup on wasm.
+  - Installer steps skipped on wasm: node choice (`step/backend.rs`, `step/node/*.rs`) and hot key
+    recovery (`step/mnemonic.rs`); hot key entry hidden (`step/descriptor/editor/key.rs`).
+  - `async_trait(?Send)` on wasm and compat `Instant`/runtime/fs in: `app/cache.rs`,
+    `app/config.rs`, `app/state/export.rs`, `app/state/mod.rs`, `app/state/spend/step.rs`,
+    `app/view/fiat.rs`, `app/wallet.rs`, `daemon/client/*.rs`, `daemon/embedded.rs`,
+    `daemon/mod.rs`, `delete.rs`, `dir.rs`, `download.rs`, `gui/*.rs`, `installer/decrypt.rs`,
+    `node/bitcoind.rs`, `services/**`, `utils/*.rs`, `lib.rs`.
+
+Check after changes: `cargo clippy -p liana-gui --all-targets -- -D warnings`, `cargo test -p
+liana-gui`, `cargo test -p lianad`, and in `web/core`, `cargo test`.
+
+## Build
+
+Needs: rustup targets `wasm32-unknown-unknown` and `wasm32-wasip1`, wasi-sdk 25 (`WASI_SDK`),
+wasm-bindgen-cli 0.2.129, binaryen's `wasm-opt` (version 123).
+
+```sh
+export WASI_SDK=/path/to/wasi-sdk-25.0-x86_64-linux
+LIANA_NETWORK=bitcoin web/app/build.sh      # into web/app/dist
+```
+
+Serve `dist/` with gzip or brotli for `.wasm`, and `.wasm` as `application/wasm`. With a CSP:
+`script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'`.
+
+To try it without a node, `web/core`'s `testnode_server` serves the built app and a fake signet
+node, with `POST /control/pay?address=..&sat=..` and `POST /control/mine?n=..`:
 
 ```sh
 cd web/core && cargo run --bin testnode_server -- ../app/dist 8767
 ```
 
-## Build and check the wallet core (WASI)
+## Tests
 
 ```sh
-rustup target add wasm32-wasip1
-export WASI_SDK=/path/to/wasi-sdk-25.0-x86_64-linux
-. web/scripts/wasi-env.sh
-cd web/core && cargo build --bin smoke --target wasm32-wasip1
-mkdir -p /tmp/liana-web && node ../scripts/run-wasi.mjs \
-  target/wasm32-wasip1/debug/smoke.wasm /tmp/liana-web /data/wallet
+cd web/core && cargo test            # compact filters backend driving the upstream daemon
+cd web/ledger && cargo test          # USB framing and wallet policy
+node web/scripts/test-reactor.mjs web/app/dist/liana_web_core.wasm /tmp/d http://127.0.0.1:8767
 ```
 
-`smoke` starts upstream's daemon on an SQLite file, syncs a funded wallet from the mock
-backend, creates and stores a spend, and creates a recovery transaction through the
-timelocked path. It must end with `OK`.
-
-## Signing devices
-
-- **QR (iPhone and everywhere):** airgapped devices such as Coldcard Q, Jade, Keystone, Passport, SeedSigner, Krux. Not built yet.
-- **Ledger over USB:** `web/ledger`. iOS has no WebUSB and Ledger has no camera, so this path needs Chrome on Android or a desktop browser with WebUSB. Web Bluetooth for Nano X, Stax and Flex is a later option (also not on iOS). `async-hwi` can't be reused as is because its Ledger support pulls in the native `hidapi` library, so `web/ledger/src/signer.rs` keeps the same thin glue it has (descriptor to wallet policy, signatures into the PSBT) on top of Ledger's client.
-
-```sh
-cd web/ledger && cargo test   # framing and wallet policy tests
-cargo build --target wasm32-unknown-unknown
-```
-
-## Build the UI spike
-
-```sh
-rustup target add wasm32-unknown-unknown
-cargo install wasm-bindgen-cli --version 0.2.129 --locked
-# plus binaryen's wasm-opt on PATH: https://github.com/WebAssembly/binaryen/releases
-web/ui/build.sh && python3 -m http.server -d web/ui/dist 8000
-```
-
-Serve `dist/` with gzip or brotli for `.wasm` (about 10 MB raw, 3.7 MB gzipped).
-
-Rendering: iced needs its `wgpu` feature to draw on the GPU (WebGL2 in browsers); with only
-`webgl` it silently falls back to the tiny-skia software renderer, which is very slow on phones.
-Note for testing: Playwright's phone emulation reports a wrong `devicePixelContentBoxSize`, which
-makes the UI look scaled up by the pixel ratio. Test with `deviceScaleFactor` and a plain viewport
-(no `isMobile`), or on a real device.
-
-The "Connect Ledger" button opens a Ledger over WebUSB and reads its master fingerprint through Ledger's Bitcoin client, to try the USB path on a real device.
+Rendering note: iced needs its `wgpu` feature to draw on the GPU (WebGL2); with only `webgl` it
+falls back to a slow software renderer. Playwright's phone emulation reports a wrong
+`devicePixelContentBoxSize`, which makes the UI look scaled up; test with `deviceScaleFactor` and
+a plain viewport, or on a real device.
