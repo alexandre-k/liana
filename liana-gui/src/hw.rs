@@ -8,12 +8,14 @@ use crate::{
     app::{settings, wallet::Wallet},
     dir::LianaDirectory,
 };
+#[cfg(not(target_arch = "wasm32"))]
 use async_hwi::{
     bitbox::{api::runtime, BitBox02, PairingBitbox02},
     coldcard,
     jade::{self, Jade},
-    ledger, specter, DeviceKind, Error as HWIError, Version, HWI,
+    ledger, specter,
 };
+use async_hwi::{DeviceKind, Error as HWIError, Version, HWI};
 use iced::futures::{SinkExt, Stream};
 use liana::miniscript::bitcoin::{bip32::Fingerprint, hashes::hex::FromHex, Network};
 use serde::{Deserialize, Serialize};
@@ -56,7 +58,9 @@ pub enum HardwareWallet {
 }
 
 pub enum LockedDevice {
+    #[cfg(not(target_arch = "wasm32"))]
     BitBox02(Box<PairingBitbox02<runtime::TokioRuntime>>),
+    #[cfg(not(target_arch = "wasm32"))]
     Jade(Jade<jade::SerialTransport>),
 }
 
@@ -234,6 +238,7 @@ impl HardwareWallets {
                         HardwareWallet::Locked { device, id, .. } => {
                             match device.lock().unwrap().take() {
                                 None => {}
+                                #[cfg(not(target_arch = "wasm32"))]
                                 Some(LockedDevice::BitBox02(bb)) => {
                                     let id = id.to_string();
                                     let network = self.network;
@@ -248,6 +253,7 @@ impl HardwareWallets {
                                         |(id, res)| HardwareWalletMessage::Unlocked(id, res),
                                     ));
                                 }
+                                #[cfg(not(target_arch = "wasm32"))]
                                 Some(LockedDevice::Jade(device)) => {
                                     let id = id.clone();
                                     let id_cloned = id.clone();
@@ -321,6 +327,7 @@ impl HardwareWallets {
                 keys_aliases: self.aliases.clone(),
                 wallet: self.wallet.clone(),
                 connected_supported_hws: Vec::new(),
+                #[cfg(not(target_arch = "wasm32"))]
                 api: None,
                 datadir_path: self.datadir_path.clone(),
             }),
@@ -328,6 +335,7 @@ impl HardwareWallets {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 async fn unlock_bitbox(
     id: String,
     network: Network,
@@ -379,16 +387,24 @@ struct State {
     keys_aliases: HashMap<Fingerprint, String>,
     wallet: Option<Arc<Wallet>>,
     connected_supported_hws: Vec<String>,
+    #[cfg(not(target_arch = "wasm32"))]
     api: Option<ledger::HidApi>,
     datadir_path: LianaDirectory,
 }
 
+/// Browsers list no USB devices here: the web front end adds WebUSB devices itself.
+#[cfg(target_arch = "wasm32")]
+fn refresh(_state: State) -> impl Stream<Item = HardwareWalletMessage> {
+    iced::futures::stream::pending()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
     type Sender = iced::futures::channel::mpsc::Sender<HardwareWalletMessage>;
     iced::stream::channel(100, move |mut output: Sender| async move {
         loop {
             let api = if let Some(api) = &mut state.api {
-                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                crate::compat::sleep(std::time::Duration::from_secs(2)).await;
                 if let Err(e) = api.refresh_devices() {
                     let _ = output
                         .send(HardwareWalletMessage::Error(e.to_string()))
@@ -714,6 +730,7 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
     })
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 async fn handle_ledger_device<'a, T: async_hwi::ledger::Transport + Sync + Send + 'static>(
     id: String,
     mut device: ledger::Ledger<T>,
@@ -768,6 +785,7 @@ async fn handle_ledger_device<'a, T: async_hwi::ledger::Transport + Sync + Send 
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 async fn handle_jade_device(
     id: String,
     network: Network,
@@ -856,10 +874,12 @@ async fn handle_jade_device(
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 struct AsRefWrap<'a, T> {
     inner: &'a T,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl<T> AsRef<T> for AsRefWrap<'_, T> {
     fn as_ref(&self) -> &T {
         self.inner

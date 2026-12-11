@@ -4,7 +4,7 @@ use std::{
     time::Duration,
 };
 
-use fs2::{lock_contended_error, FileExt};
+use crate::compat::fs2::{lock_contended_error, FileExt};
 use iced::{
     task,
     widget::{column, row, Space},

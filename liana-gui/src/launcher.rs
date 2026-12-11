@@ -4,6 +4,7 @@ use iced::{
     Alignment, Length, Subscription, Task,
 };
 
+use crate::compat::runtime::Handle;
 use liana::miniscript::bitcoin::Network;
 use liana_i18n::{self as i18n, SupportedLocale};
 use liana_ui::{
@@ -18,7 +19,6 @@ use liana_ui::{
     widget::{modal::Modal, Column, Container, Element, SpaceExt},
 };
 use lianad::config::ConfigError;
-use tokio::runtime::Handle;
 
 use crate::{
     app::{

@@ -18,12 +18,12 @@
 //! and parsing responses
 //!
 
-#[cfg(not(windows))]
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
 
 use std::fmt::Debug;
 
-#[cfg(not(windows))]
+#[cfg(unix)]
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -32,16 +32,16 @@ use std::{error, fmt, io};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-#[cfg(not(windows))]
+#[cfg(unix)]
 use serde_json::Deserializer;
 
-#[cfg(not(windows))]
+#[cfg(unix)]
 use tracing::debug;
 
 /// A handle to a remote JSONRPC server
 #[derive(Debug, Clone)]
 pub struct JsonRPCClient {
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     sockpath: PathBuf,
     timeout: Option<Duration>,
 }
@@ -62,7 +62,7 @@ impl JsonRPCClient {
     /// Creates a new client
     pub fn new<P: AsRef<Path>>(sockpath: P) -> JsonRPCClient {
         JsonRPCClient {
-            #[cfg(not(windows))]
+            #[cfg(unix)]
             sockpath: sockpath.as_ref().to_path_buf(),
             timeout: None,
         }
@@ -74,7 +74,7 @@ impl JsonRPCClient {
         self.timeout = timeout;
     }
 
-    #[cfg(windows)]
+    #[cfg(not(unix))]
     pub fn send_request<S: Serialize + Debug, D: DeserializeOwned + Debug>(
         &self,
         _method: &str,
@@ -84,7 +84,7 @@ impl JsonRPCClient {
     }
 
     /// Sends a request to a client
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     pub fn send_request<S: Serialize + Debug, D: DeserializeOwned + Debug>(
         &self,
         method: &str,

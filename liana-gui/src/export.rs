@@ -12,8 +12,12 @@ use std::{
 use bip138::{descriptor::dpk_to_root_pk, Decrypted, EncryptedBackup};
 use tokio::sync::mpsc::{channel, unbounded_channel, Sender, UnboundedReceiver, UnboundedSender};
 
-use async_hwi::bitbox::api::btc::Fingerprint;
+use crate::compat::{
+    task::{JoinError, JoinHandle},
+    time::sleep,
+};
 use chrono::{DateTime, Duration, Utc};
+use liana::miniscript::bitcoin::bip32::Fingerprint;
 use liana::{
     descriptors::{bip341_nums, LianaDescriptor},
     miniscript::{
@@ -28,10 +32,6 @@ use liana::{
 use lianad::{
     bip329::{error::ExportError, Labels},
     commands::LabelItem,
-};
-use tokio::{
-    task::{JoinError, JoinHandle},
-    time::sleep,
 };
 
 use iced::futures::{SinkExt, Stream};
@@ -361,7 +361,7 @@ impl Export {
 
             let cloned_sender = sender.clone();
             let export_type = self.export_type.clone();
-            let handle = tokio::spawn(async move {
+            let handle = crate::compat::task::spawn(async move {
                 Self::export_logic(export_type, cloned_sender, daemon, *path).await;
             });
             let handle = Arc::new(Mutex::new(handle));
@@ -1452,6 +1452,13 @@ pub async fn export_labels(
     Ok(())
 }
 
+/// Browsers give no file paths: import and export go through the web front end instead.
+#[cfg(target_arch = "wasm32")]
+pub async fn get_path(_filename: String, _write: bool) -> Option<PathBuf> {
+    None
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 pub async fn get_path(filename: String, write: bool) -> Option<PathBuf> {
     if write {
         rfd::AsyncFileDialog::new()

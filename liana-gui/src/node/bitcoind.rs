@@ -67,6 +67,15 @@ fn download_filename() -> String {
     format!("bitcoin-{}-win64.zip", &VERSION)
 }
 
+// A browser cannot run a managed bitcoind: no download matches this hash.
+#[cfg(target_arch = "wasm32")]
+pub const SHA256SUM: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+
+#[cfg(target_arch = "wasm32")]
+fn download_filename() -> String {
+    String::new()
+}
+
 pub fn download_url() -> String {
     format!(
         "https://bitcoincore.org/bin/bitcoin-core-{}/{}",

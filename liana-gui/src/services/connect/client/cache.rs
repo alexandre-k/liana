@@ -1,9 +1,9 @@
+use crate::compat::fd_lock::LockWrite;
+use crate::compat::fs::OpenOptions;
 use crate::dir::NetworkDirectory;
-use async_fd_lock::LockWrite;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::io::SeekFrom;
-use tokio::fs::OpenOptions;
 use tokio::io::AsyncSeekExt;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -110,7 +110,7 @@ impl Account {
 }
 
 /// Guard returned by [`open_locked_cache`]; holds the exclusive file lock.
-type LockedCache = async_fd_lock::RwLockWriteGuard<tokio::fs::File>;
+type LockedCache = crate::compat::fd_lock::RwLockWriteGuard<crate::compat::fs::File>;
 
 /// Open the connect cache under an exclusive write lock and return the parsed
 /// contents alongside the still-locked handle. Returns `None` when the file is
@@ -123,7 +123,7 @@ async fn open_locked_cache(
     let mut path = network_dir.path().to_path_buf();
     path.push(CONNECT_CACHE_FILENAME);
 
-    let file_exists = tokio::fs::try_exists(&path).await.unwrap_or(false);
+    let file_exists = crate::compat::fs::try_exists(&path).await.unwrap_or(false);
     if !file_exists && !create_if_missing {
         return Ok(None);
     }

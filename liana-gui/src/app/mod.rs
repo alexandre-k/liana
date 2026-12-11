@@ -16,8 +16,8 @@ use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::compat::runtime::Handle;
 use iced::{clipboard, widget::operation, Subscription, Task};
-use tokio::runtime::Handle;
 use tracing::{error, info, warn};
 
 pub use liana::miniscript::bitcoin;
@@ -341,7 +341,7 @@ impl<S: SettingsTrait> App<S> {
     }
 
     pub fn on_tick(&mut self) -> Task<Message> {
-        let tick = std::time::Instant::now();
+        let tick = crate::compat::time::Instant::now();
         let mut tasks =
             vec![self
                 .panels
@@ -573,7 +573,7 @@ impl<S: SettingsTrait> App<S> {
                 operation::snap_to(view::DASHBOARD_SCROLLABLE, operation::RelativeOffset::START),
             ]),
             Message::View(view::Message::OpenUrl(url)) => {
-                if let Err(e) = open::that_detached(&url) {
+                if let Err(e) = crate::compat::open_url(&url) {
                     tracing::error!("Error opening '{}': {}", url, e);
                 }
                 Task::none()

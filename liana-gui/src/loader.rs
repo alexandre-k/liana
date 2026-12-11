@@ -5,12 +5,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::compat::runtime::Handle;
 use iced::{
     futures::{SinkExt, Stream},
     stream::channel,
     Alignment, Length, Subscription, Task,
 };
-use tokio::runtime::Handle;
 use tracing::{debug, info, warn};
 
 use liana::miniscript::bitcoin;
@@ -363,7 +363,7 @@ fn get_bitcoind_log(log_path: PathBuf) -> impl Stream<Item = Option<String>> {
     channel(5, move |mut output: Sender| async move {
         loop {
             // Reduce the io load.
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            crate::compat::sleep(Duration::from_millis(500)).await;
 
             // Open the log file and seek to its end, with some breathing room to make sure
             // we don't skip all "UpdateTip" lines. This is to avoid making BufReader read

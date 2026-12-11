@@ -7,6 +7,7 @@ mod view;
 
 pub use context::{CompileInputs, Context, RemoteBackend};
 
+use crate::compat::runtime::Handle;
 pub use descriptor::Key;
 use iced::{clipboard, Subscription, Task};
 use liana::{
@@ -16,7 +17,6 @@ use liana::{
 use liana_ui::widget::Element;
 use lianad::config::{BitcoinBackend, BitcoindConfig, BitcoindRpcAuth, Config};
 use std::{collections::HashMap, fmt::Debug, ops::Deref};
-use tokio::runtime::Handle;
 use tracing::{error, info, warn};
 
 use std::io::Write;
@@ -280,7 +280,7 @@ impl LianaInstaller {
             }
             Message::Clipboard(s) => clipboard::write(s),
             Message::OpenUrl(url) => {
-                if let Err(e) = open::that_detached(&url) {
+                if let Err(e) = crate::compat::open_url(&url) {
                     tracing::error!("Error opening '{}': {}", url, e);
                 }
                 Task::none()
