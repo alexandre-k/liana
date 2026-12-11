@@ -1,5 +1,5 @@
+use crate::compat::std_fs::OpenOptions;
 use serde::{Deserialize, Serialize};
-use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::Path;
 use tracing_subscriber::filter;
@@ -28,7 +28,7 @@ impl Config {
     }
 
     pub fn from_file(path: &Path) -> Result<Self, ConfigError> {
-        let config = std::fs::read(path)
+        let config = crate::compat::std_fs::read(path)
             .map_err(|e| match e.kind() {
                 std::io::ErrorKind::NotFound => ConfigError::NotFound,
                 _ => ConfigError::ReadingFile(format!("Reading configuration file: {e}")),

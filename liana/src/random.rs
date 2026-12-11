@@ -3,8 +3,12 @@ use std::{
     collections::hash_map,
     error, fmt,
     hash::{BuildHasher, Hasher},
-    time::{SystemTime, UNIX_EPOCH},
 };
+
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+use std::time::{SystemTime, UNIX_EPOCH};
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+use web_time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug)]
 pub enum RandomnessError {
@@ -63,8 +67,12 @@ fn additional_data() -> Result<[u8; 32], RandomnessError> {
     engine.input(&timestamp.to_be_bytes());
     let hasher_number = hash_map::RandomState::new().build_hasher().finish();
     engine.input(&hasher_number.to_be_bytes());
-    let pid = std::process::id();
-    engine.input(&pid.to_be_bytes());
+    // Browsers have no process id.
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    {
+        let pid = std::process::id();
+        engine.input(&pid.to_be_bytes());
+    }
     // TODO: get some more contextual information
 
     Ok(sha256::Hash::from_engine(engine).to_byte_array())

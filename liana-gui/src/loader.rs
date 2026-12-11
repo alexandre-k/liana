@@ -20,7 +20,7 @@ use liana_ui::{
     widget::*,
 };
 use lianad::{
-    config::{BitcoinBackend, Config, ConfigError},
+    config::{BitcoinBackend, ConfigError},
     StartupError,
 };
 
@@ -563,7 +563,7 @@ pub async fn start_bitcoind_and_daemon(
         .path()
         .to_path_buf();
     config_path.push("daemon.toml");
-    let config = Config::from_file(Some(config_path)).map_err(Error::Config)?;
+    let config = crate::compat::read_daemon_config(config_path).map_err(Error::Config)?;
     let bitcoind = match (start_internal_bitcoind, &config.bitcoin_backend) {
         (true, Some(BitcoinBackend::Bitcoind(bitcoind_config))) => Some(
             Bitcoind::maybe_start(

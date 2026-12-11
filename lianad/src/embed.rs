@@ -130,4 +130,26 @@ impl EmbeddedDaemon {
         looper::poll(&mut self.bit, &self.db, &self.secp, &self.descs);
         true
     }
+
+    /// Answer one JSON-RPC 2.0 request, serialized as JSON, exactly like the daemon's JSON-RPC
+    /// server does (same methods, same parameters, same errors). Returns the serialized response.
+    pub fn handle_json_rpc(&mut self, request: &str) -> String {
+        use crate::jsonrpc::{api, rpc};
+        let response = match serde_json::from_str::<rpc::Request>(request) {
+            Ok(req) => {
+                let id = req.id.clone();
+                api::handle_request(&mut self.control, req)
+                    .unwrap_or_else(|e| rpc::Response::error(id, e))
+            }
+            Err(e) => {
+                return serde_json::json!({
+                    "jsonrpc": "2.0",
+                    "id": serde_json::Value::Null,
+                    "error": { "code": -32700, "message": format!("Parse error: {e}") },
+                })
+                .to_string()
+            }
+        };
+        serde_json::to_string(&response).expect("Responses always serialize")
+    }
 }

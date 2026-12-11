@@ -17,7 +17,13 @@ const DATADIR: &str = "/liana";
 
 fn main() -> iced::Result {
     console_error_panic_hook::set_once();
-    let _ = console_log::init_with_level(log::Level::Info);
+    let _ = console_log::init_with_level(log::Level::Warn);
+    // liana-gui logs through `tracing`; its file logger is unavailable in browsers.
+    tracing_wasm::set_as_global_default_with_config(
+        tracing_wasm::WASMLayerConfigBuilder::new()
+            .set_max_level(tracing::Level::INFO)
+            .build(),
+    );
     let _ = rustls::crypto::ring::default_provider().install_default();
 
     let config = Config::new(

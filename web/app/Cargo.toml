@@ -16,6 +16,8 @@ rustls = { version = "0.23.35", default-features = false, features = ["ring", "s
 console_error_panic_hook = "0.1"
 console_log = "1"
 log = "0.4"
+tracing-wasm = "0.2"
+tracing = "0.1"
 # Pick the browser random source for both getrandom versions in the tree.
 getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
 # Browser features for crates deep in liana-gui's tree (feature unification, no upstream change).

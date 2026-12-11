@@ -29,6 +29,34 @@ pub trait MaybeSend {}
 #[cfg(target_arch = "wasm32")]
 impl<T> MaybeSend for T {}
 
+/// Like `Path::exists`, also for the browser's virtual file system.
+pub fn path_exists(path: &std::path::Path) -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    return path.exists();
+    #[cfg(target_arch = "wasm32")]
+    return std_fs::exists(path).unwrap_or(false);
+}
+
+/// Like `lianad::config::Config::from_file`, also for the browser's virtual file system.
+pub fn read_daemon_config(
+    path: std::path::PathBuf,
+) -> Result<lianad::config::Config, lianad::config::ConfigError> {
+    #[cfg(not(target_arch = "wasm32"))]
+    return lianad::config::Config::from_file(Some(path));
+    #[cfg(target_arch = "wasm32")]
+    return {
+        use lianad::config::{Config, ConfigError};
+        let content = std_fs::read(&path).map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => ConfigError::FileNotFound,
+            _ => ConfigError::ReadingFile(e.to_string()),
+        })?;
+        let config = toml::from_slice::<Config>(&content)
+            .map_err(|e| ConfigError::ReadingFile(format!("Parsing configuration file: {e}")))?;
+        config.check()?;
+        Ok(config)
+    };
+}
+
 /// Opens a URL in the system browser (a new tab on the web).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn open_url(url: &str) -> std::io::Result<()> {
@@ -395,9 +423,9 @@ mod web {
             })
         }
 
-        pub fn exists(path: impl AsRef<Path>) -> bool {
+        pub fn exists(path: impl AsRef<Path>) -> io::Result<bool> {
             let path = path.as_ref();
-            with_store(|s| s.files.contains_key(path) || s.is_dir(path))
+            Ok(with_store(|s| s.files.contains_key(path) || s.is_dir(path)))
         }
 
         pub fn metadata(path: impl AsRef<Path>) -> io::Result<FileType> {
@@ -654,7 +682,7 @@ mod web {
             std_fs::create_dir_all(path)
         }
         pub async fn try_exists(path: impl AsRef<Path>) -> io::Result<bool> {
-            Ok(std_fs::exists(path))
+            std_fs::exists(path)
         }
         pub async fn rename(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
             std_fs::rename(from, to)

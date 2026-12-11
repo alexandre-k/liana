@@ -11,7 +11,7 @@ pub mod wallet;
 
 mod error;
 
-use std::fs::OpenOptions;
+use crate::compat::std_fs::OpenOptions;
 use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;

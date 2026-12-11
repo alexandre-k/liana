@@ -674,7 +674,7 @@ pub async fn install_local_wallet(
         .path()
         .join(gui_config::DEFAULT_FILE_NAME)
         .to_path_buf();
-    if !gui_config_path.exists() {
+    if !crate::compat::path_exists(&gui_config_path) {
         create_and_write_file(
             &gui_config_path,
             toml::to_string(&gui_config::Config::new(
@@ -756,7 +756,7 @@ pub async fn create_remote_wallet(
         .path()
         .join(gui_config::DEFAULT_FILE_NAME)
         .to_path_buf();
-    if !gui_config_path.exists() {
+    if !crate::compat::path_exists(&gui_config_path) {
         create_and_write_file(
             &gui_config_path,
             toml::to_string(&gui_config::Config::new(false))
@@ -932,7 +932,7 @@ pub async fn import_remote_wallet(
         .path()
         .join(gui_config::DEFAULT_FILE_NAME)
         .to_path_buf();
-    if !gui_config_path.exists() {
+    if !crate::compat::path_exists(&gui_config_path) {
         create_and_write_file(
             &gui_config_path,
             toml::to_string(&gui_config::Config::new(false))
@@ -965,8 +965,8 @@ pub async fn import_remote_wallet(
 }
 
 pub fn create_and_write_file(path: &Path, data: &[u8]) -> Result<(), Error> {
-    let mut file =
-        std::fs::File::create(path).map_err(|e| Error::CannotCreateFile(e.to_string()))?;
+    let mut file = crate::compat::std_fs::File::create(path)
+        .map_err(|e| Error::CannotCreateFile(e.to_string()))?;
     file.write_all(data)
         .map_err(|e| Error::CannotWriteToFile(e.to_string()))?;
     Ok(())
