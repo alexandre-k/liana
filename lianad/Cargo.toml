@@ -19,14 +19,14 @@ path = "src/bin/cli.rs"
 
 [features]
 nonblocking_shutdown = []
+# Drive the daemon without threads nor JSONRPC server, and plug a custom Bitcoin backend (see src/embed.rs).
+embed = []
 
 [dependencies]
 liana = { path = "../liana" }
 # For managing transactions (it re-exports the bitcoin crate)
 miniscript = { workspace = true, features = ["serde", "compiler", "base64"] }
 
-# For Electrum backend.
-bdk_electrum = { workspace = true, default-features = false, features = [ "use-rustls-ring" ] }
 rustls = { workspace = true, features = ["ring"] }
 
 # Don't reinvent the wheel
@@ -56,6 +56,10 @@ bip329 = { workspace = true }
 
 # Jitter for the RPC connections backoff
 getrandom = { workspace = true }
+
+# For Electrum backend. Its client needs OS sockets, so it is left out of WebAssembly builds.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+bdk_electrum = { workspace = true, default-features = false, features = [ "use-rustls-ring" ] }
 
 [dev-dependencies]
 liana = { path = "../liana", features = ["test-utils"] }

@@ -1,0 +1,15 @@
+[package]
+name = "liana-web-core"
+version = "0.1.0"
+edition = "2021"
+description = "Liana wallet logic for the browser: upstream lianad, driven without threads, with a pluggable Bitcoin backend."
+license-file = "../../LICENCE"
+publish = false
+
+# Standalone workspace so that the upstream workspace manifest is left untouched.
+[workspace]
+
+[dependencies]
+liana = { path = "../../liana" }
+lianad = { path = "../../lianad", default-features = false, features = ["embed"] }
+log = "0.4"

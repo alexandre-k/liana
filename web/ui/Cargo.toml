@@ -1,0 +1,36 @@
+[package]
+name = "liana-web-ui"
+version = "0.1.0"
+edition = "2021"
+description = "Spike: Liana's own iced components (liana-ui) rendered in a browser."
+license-file = "../../LICENCE"
+publish = false
+
+# Standalone workspace so that the upstream workspace manifest is left untouched.
+[workspace]
+
+[dependencies]
+liana-ui = { path = "../../liana-ui" }
+iced = { version = "0.14.0", default-features = false, features = ["webgl", "tiny-skia", "qr_code", "svg", "image", "advanced", "canvas"] }
+bitcoin = "0.32"
+console_error_panic_hook = "0.1"
+web-sys = { version = "0.3", features = ["Window"] }
+# Browser randomness for getrandom (pulled in by bitcoin/miniscript).
+getrandom = { version = "0.3", features = ["wasm_js"] }
+
+# Same iced fork as upstream Liana (copied from the root Cargo.toml).
+[patch.crates-io]
+iced = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
+iced_core = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
+iced_runtime = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
+iced_widget = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
+iced_graphics = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
+iced_renderer = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
+iced_futures = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
+iced_winit = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
+iced_wgpu = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
+iced_tiny_skia = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
+iced_program = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
+iced_debug = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
+# iced_aw constructs Border literals exhaustively, so it needs the same fork's Border style field.
+iced_aw = { git = "https://github.com/wizardsardine/iced_aw", rev = "488248db097769cd2269af75b5f93d5c65f45a38" }

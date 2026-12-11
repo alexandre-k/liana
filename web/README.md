@@ -1,0 +1,62 @@
+# Liana in the browser
+
+Work in progress: a browser version of Liana that friends can use, including on iPhone as a
+home-screen web app.
+
+**Rule for this directory:** only the user interface and the glue around it are new. Building,
+signing-related checks and broadcasting of transactions, descriptors and coin selection all come
+unchanged from the upstream `liana` and `lianad` crates, so this fork can be rebased on upstream
+and pick up its security fixes.
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `core/` | `liana-web-core`: runs upstream `lianad` through its `embed` feature, without threads, in a WebAssembly (WASI) worker. Holds the browser-side Bitcoin backends (a mock for now; compact block filters next). |
+| `ui/` | `liana-web-ui`: spike rendering upstream `liana-ui` components with iced in the browser (WebGL). Sample data only. |
+| `scripts/` | Build and run helpers. |
+
+Both crates are standalone Cargo workspaces, so the upstream root `Cargo.toml` is untouched.
+Their `Cargo.lock` started as a copy of the root one, to keep dependency versions identical.
+
+## Upstream changes
+
+All in `lianad`, none of them changing behaviour on desktop:
+
+- `src/embed.rs` (new, behind the off-by-default `embed` feature): start the daemon without
+  threads or JSONRPC server, plug in a custom Bitcoin backend, and poll on demand.
+- `src/lib.rs`: the `mod embed` line, and `#[cfg(not(target_family = "wasm"))]` on the
+  Electrum backend, whose client needs OS sockets.
+- `src/bitcoin/mod.rs`: the same `cfg` on the Electrum module and its trait implementation.
+- `src/jsonrpc/server/mod.rs`: `#[cfg(windows)]` widened to `#[cfg(not(unix))]` on the
+  placeholder `run` function.
+- `Cargo.toml`: the `embed` feature, and `bdk_electrum` moved to non-WebAssembly targets.
+
+## Build and check the wallet core (WASI)
+
+```sh
+rustup target add wasm32-wasip1
+export WASI_SDK=/path/to/wasi-sdk-25.0-x86_64-linux
+. web/scripts/wasi-env.sh
+cd web/core && cargo build --bin smoke --target wasm32-wasip1
+mkdir -p /tmp/liana-web && node ../scripts/run-wasi.mjs \
+  target/wasm32-wasip1/debug/smoke.wasm /tmp/liana-web /data/wallet
+```
+
+`smoke` starts upstream's daemon on an SQLite file, syncs a funded wallet from the mock
+backend, creates and stores a spend, and creates a recovery transaction through the
+timelocked path. It must end with `OK`.
+
+## Build the UI spike
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.129 --locked
+cd web/ui && cargo build --release --target wasm32-unknown-unknown
+wasm-bindgen --target web --no-typescript --out-dir dist \
+  target/wasm32-unknown-unknown/release/liana-web-ui.wasm
+cp index.html dist/ && python3 -m http.server -d dist 8000
+```
+
+Known spike findings: on high-density screens the UI is drawn at 1x and scaled (a workaround in
+`main.rs` fixes the layout but text is blurry), and the receive QR code renders incorrectly.
