@@ -29,6 +29,8 @@ extern "C" {
     type UsbDevice;
     #[wasm_bindgen(method, getter, js_name = vendorId)]
     fn vendor_id(this: &UsbDevice) -> u16;
+    #[wasm_bindgen(method, getter, js_name = productId)]
+    fn product_id(this: &UsbDevice) -> u16;
     #[wasm_bindgen(method, getter)]
     fn configuration(this: &UsbDevice) -> Option<UsbConfiguration>;
     #[wasm_bindgen(method)]
@@ -141,6 +143,38 @@ impl WebUsbTransport {
             }
         }
         Ok(None)
+    }
+
+    /// The Ledger devices plugged in that the user already allowed this site to use, as stable
+    /// ids for [`WebUsbTransport::open_id`].
+    pub async fn connected_ids() -> Result<Vec<String>, WebUsbError> {
+        Ok(Self::connected()
+            .await?
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect())
+    }
+
+    /// Open the device with this id (see [`WebUsbTransport::connected_ids`]).
+    pub async fn open_id(id: &str) -> Result<Self, WebUsbError> {
+        let device = Self::connected()
+            .await?
+            .into_iter()
+            .find(|(i, _)| i == id)
+            .map(|(_, d)| d)
+            .ok_or(WebUsbError::Device("the Ledger was unplugged"))?;
+        Self::open(device).await
+    }
+
+    async fn connected() -> Result<Vec<(String, UsbDevice)>, WebUsbError> {
+        let devices: js_sys::Array = JsFuture::from(usb()?.get_devices()).await?.unchecked_into();
+        Ok(devices
+            .iter()
+            .map(|value| value.unchecked_into::<UsbDevice>())
+            .filter(|device| device.vendor_id() == LEDGER_VENDOR_ID)
+            .enumerate()
+            .map(|(i, device)| (format!("webusb-ledger-{}-{}", device.product_id(), i), device))
+            .collect())
     }
 
     async fn open(device: UsbDevice) -> Result<Self, WebUsbError> {

@@ -71,7 +71,10 @@ open = { workspace = true }
 iced = { workspace = true, default-features = false, features = ["tokio", "x11", "wayland"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-async-hwi = { version = "0.0.35", default-features = false, features = ["regex"] }
+# Ledger through WebUSB: async-hwi's Ledger code with web/app's patched async-hwi, which leaves out
+# the native USB and simulator parts on wasm32.
+async-hwi = { version = "0.0.35", default-features = false, features = ["regex", "ledger"] }
+ledger_bitcoin_client = "0.6"
 tokio = { workspace = true, features = ["sync", "macros", "rt", "io-util"] }
 iced = { workspace = true, default-features = false, features = ["webgl", "web-colors"] }
 js-sys = "0.3"

@@ -3406,6 +3406,7 @@ dependencies = [
  "iced_runtime",
  "js-sys",
  "jsonrpc",
+ "ledger_bitcoin_client",
  "liana",
  "liana-connect",
  "liana-i18n",

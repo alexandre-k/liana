@@ -8,6 +8,7 @@ license = "BSD-3-Clause"
 [workspace]
 
 [dependencies]
+liana-web-ledger = { path = "../ledger" }
 liana = { path = "../../liana" }
 liana-gui = { path = "../../liana-gui", default-features = false }
 liana-ui = { path = "../../liana-ui" }
@@ -29,6 +30,8 @@ rustls-pki-types = { version = "1", features = ["web"] }
 uuid = { version = "1", features = ["js"] }
 getrandom03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
 [patch.crates-io]
+# Ledger through WebUSB with async-hwi's own Ledger code (see patches/async-hwi/Cargo.toml).
+async-hwi = { path = "patches/async-hwi" }
 # Clipboard for browsers (see patches/window_clipboard/Cargo.toml).
 window_clipboard = { path = "patches/window_clipboard" }
 iced = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }

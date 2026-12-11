@@ -15,6 +15,7 @@ use liana_gui::{
 };
 use liana_ui::{theme, widget::Element};
 
+mod ledger;
 mod textbridge;
 mod worker;
 
@@ -119,6 +120,7 @@ fn main() -> iced::Result {
             .build(),
     );
     let _ = rustls::crypto::ring::default_provider().install_default();
+    ledger::init();
     if let Err(e) = worker::connect() {
         log::error!("Failed to start the daemon worker: {e:?}");
     }

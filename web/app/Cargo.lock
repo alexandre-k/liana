@@ -285,8 +285,6 @@ dependencies = [
 [[package]]
 name = "async-hwi"
 version = "0.0.35"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "111ca053ae10877d8e688c75d240302284eac494c447357e700c9a35819256c9"
 dependencies = [
  "async-trait",
  "bitbox-api",
@@ -3344,6 +3342,7 @@ dependencies = [
  "iced_runtime",
  "js-sys",
  "jsonrpc",
+ "ledger_bitcoin_client",
  "liana",
  "liana-connect",
  "liana-i18n",
@@ -3413,6 +3412,7 @@ dependencies = [
  "liana",
  "liana-gui",
  "liana-ui",
+ "liana-web-ledger",
  "log",
  "ring",
  "rustls",
@@ -3421,6 +3421,22 @@ dependencies = [
  "tracing-wasm",
  "uuid",
  "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "liana-web-ledger"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "getrandom 0.3.1",
+ "js-sys",
+ "ledger_bitcoin_client",
+ "liana",
+ "regex",
+ "send_wrapper",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -5458,6 +5474,15 @@ name = "semver"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d767eb0aabc880b29956c35734170f26ed551a859dbd361d140cdbeca61ab1e2"
+
+[[package]]
+name = "send_wrapper"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cd0b0ec5f1c1ca621c432a25813d8d60c88abe6d3e08a3eb9cf37d97a0fe3d73"
+dependencies = [
+ "futures-core",
+]
 
 [[package]]
 name = "serde"
