@@ -64,11 +64,16 @@ cargo build --target wasm32-unknown-unknown
 ```sh
 rustup target add wasm32-unknown-unknown
 cargo install wasm-bindgen-cli --version 0.2.129 --locked
-cd web/ui && cargo build --release --target wasm32-unknown-unknown
-wasm-bindgen --target web --no-typescript --out-dir dist \
-  target/wasm32-unknown-unknown/release/liana-web-ui.wasm
-cp index.html dist/ && python3 -m http.server -d dist 8000
+# plus binaryen's wasm-opt on PATH: https://github.com/WebAssembly/binaryen/releases
+web/ui/build.sh && python3 -m http.server -d web/ui/dist 8000
 ```
 
-Known spike findings: on high-density screens the UI is drawn at 1x and scaled (a workaround in
-`main.rs` fixes the layout but text is blurry), and the receive QR code renders incorrectly. The "Connect Ledger" button opens a Ledger over WebUSB and reads its master fingerprint through Ledger's Bitcoin client, to try the USB path on a real device.
+Serve `dist/` with gzip or brotli for `.wasm` (about 10 MB raw, 3.7 MB gzipped).
+
+Rendering: iced needs its `wgpu` feature to draw on the GPU (WebGL2 in browsers); with only
+`webgl` it silently falls back to the tiny-skia software renderer, which is very slow on phones.
+Note for testing: Playwright's phone emulation reports a wrong `devicePixelContentBoxSize`, which
+makes the UI look scaled up by the pixel ratio. Test with `deviceScaleFactor` and a plain viewport
+(no `isMobile`), or on a real device.
+
+The "Connect Ledger" button opens a Ledger over WebUSB and reads its master fingerprint through Ledger's Bitcoin client, to try the USB path on a real device.

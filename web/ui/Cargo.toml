@@ -12,9 +12,11 @@ publish = false
 [dependencies]
 liana-ui = { path = "../../liana-ui" }
 liana-web-ledger = { path = "../ledger" }
-iced = { version = "0.14.0", default-features = false, features = ["webgl", "tiny-skia", "qr_code", "svg", "image", "advanced", "canvas"] }
+iced = { version = "0.14.0", default-features = false, features = ["wgpu", "webgl", "web-colors", "tiny-skia", "qr_code", "svg", "image", "advanced", "canvas"] }
 bitcoin = "0.32"
 console_error_panic_hook = "0.1"
+console_log = "1"
+log = "0.4"
 web-sys = { version = "0.3", features = ["Window"] }
 # Browser randomness for getrandom (pulled in by bitcoin/miniscript).
 getrandom = { version = "0.3", features = ["wasm_js"] }
@@ -35,3 +37,10 @@ iced_program = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541
 iced_debug = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
 # iced_aw constructs Border literals exhaustively, so it needs the same fork's Border style field.
 iced_aw = { git = "https://github.com/wizardsardine/iced_aw", rev = "488248db097769cd2269af75b5f93d5c65f45a38" }
+
+# Speed and size for the browser build (see build.sh).
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"

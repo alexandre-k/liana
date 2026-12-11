@@ -156,21 +156,10 @@ async fn connect_ledger() -> Result<String, String> {
 
 fn main() -> iced::Result {
     console_error_panic_hook::set_once();
+    let _ = console_log::init_with_level(log::Level::Info);
     iced::application(Spike::new, Spike::update, Spike::view)
         .title("Liana web spike")
         .theme(|_: &Spike| theme::Theme::default())
         .default_font(font::REGULAR)
-        // Spike finding: on high-density screens the UI was drawn with the device pixel ratio
-        // applied twice. Compensate until the cause in iced/winit is found.
-        .scale_factor(|_: &Spike| {
-            let dpr = web_sys::window()
-                .map(|w| w.device_pixel_ratio())
-                .unwrap_or(1.0);
-            if dpr > 1.0 {
-                (1.0 / dpr) as f32
-            } else {
-                1.0
-            }
-        })
         .run()
 }
