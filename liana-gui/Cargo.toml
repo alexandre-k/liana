@@ -77,7 +77,7 @@ iced = { workspace = true, default-features = false, features = ["webgl", "web-c
 js-sys = "0.3"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3", features = ["Window", "Storage"] }
+web-sys = { version = "0.3", features = ["Window", "Storage", "Document", "Element", "HtmlElement", "HtmlInputElement", "HtmlAnchorElement", "Blob", "Url", "File", "FileList"] }
 web-time = "1"
 
 [target.'cfg(windows)'.dependencies]

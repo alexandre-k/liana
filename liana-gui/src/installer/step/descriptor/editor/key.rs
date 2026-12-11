@@ -1050,12 +1050,15 @@ impl SelectKeySource {
         );
 
         let hot_signer_fg = self.hot_signer.lock().expect("poisoned").fingerprint();
-        let hot_signer = (!self.keys.contains_key(&hot_signer_fg) && safety_net_token.is_none())
-            .then(|| {
-                modal::generate_hot_key_entry(Some(|| {
-                    Self::route(SelectKeySourceMessage::SelectGenerateHotKey)
-                }))
-            });
+        // No hot keys in browsers: the seed would sit in the browser's storage.
+        let hot_signer = (!cfg!(target_arch = "wasm32")
+            && !self.keys.contains_key(&hot_signer_fg)
+            && safety_net_token.is_none())
+        .then(|| {
+            modal::generate_hot_key_entry(Some(|| {
+                Self::route(SelectKeySourceMessage::SelectGenerateHotKey)
+            }))
+        });
 
         let load_key = safety_net_token.is_none().then(|| {
             modal::import_xpub_entry(

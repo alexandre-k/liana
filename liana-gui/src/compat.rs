@@ -100,7 +100,9 @@ pub use async_fd_lock as fd_lock;
 pub use fs2;
 
 #[cfg(target_arch = "wasm32")]
-pub use web::{ctrl_c, fd_lock, fs, fs2, open_url, runtime, sleep, std_fs, task, time};
+pub use web::{
+    browser_files, ctrl_c, fd_lock, fs, fs2, open_url, runtime, sleep, std_fs, task, time,
+};
 
 #[cfg(target_arch = "wasm32")]
 mod web {
@@ -347,6 +349,97 @@ mod web {
         )
     }
 
+    /// Files from and to the user's device, for import and export: browsers give no file paths.
+    pub mod browser_files {
+        use super::*;
+        use iced::futures::channel::oneshot;
+        use wasm_bindgen::{closure::Closure, JsValue};
+
+        /// Files written under this directory are downloaded by the browser (see `std_fs::File`).
+        pub const DOWNLOADS: &str = "/downloads";
+        /// Files picked by the user are copied under this directory.
+        pub const UPLOADS: &str = "/uploads";
+
+        /// Hand these bytes to the browser as a download named `name`.
+        pub fn download(name: &str, bytes: &[u8]) {
+            if let Err(e) = try_download(name, bytes) {
+                tracing::error!("Download of {} failed: {:?}", name, e);
+            }
+        }
+
+        fn try_download(name: &str, bytes: &[u8]) -> Result<(), JsValue> {
+            let window = web_sys::window().ok_or("no window")?;
+            let document = window.document().ok_or("no document")?;
+            let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(bytes));
+            let blob = web_sys::Blob::new_with_u8_array_sequence(&parts)?;
+            let url = web_sys::Url::create_object_url_with_blob(&blob)?;
+            let a: web_sys::HtmlAnchorElement = document.create_element("a")?.dyn_into()?;
+            a.set_href(&url);
+            a.set_download(name);
+            a.style().set_property("display", "none")?;
+            document.body().ok_or("no body")?.append_child(&a)?;
+            a.click();
+            a.remove();
+            let revoke = Closure::once_into_js(move || {
+                let _ = web_sys::Url::revoke_object_url(&url);
+            });
+            window.set_timeout_with_callback_and_timeout_and_arguments_0(
+                revoke.unchecked_ref(),
+                60_000,
+            )?;
+            Ok(())
+        }
+
+        /// Ask the user for a file, copy it into the virtual file system and return its path.
+        /// `None` if the user cancelled.
+        pub async fn pick() -> Option<PathBuf> {
+            match try_pick().await {
+                Ok(path) => path,
+                Err(e) => {
+                    tracing::error!("Picking a file failed: {:?}", e);
+                    None
+                }
+            }
+        }
+
+        async fn try_pick() -> Result<Option<PathBuf>, JsValue> {
+            let document = web_sys::window()
+                .and_then(|w| w.document())
+                .ok_or("no document")?;
+            let input: web_sys::HtmlInputElement =
+                document.create_element("input")?.dyn_into()?;
+            input.set_type("file");
+            input.style().set_property("display", "none")?;
+            document.body().ok_or("no body")?.append_child(&input)?;
+
+            let (sender, receiver) = oneshot::channel::<()>();
+            let sender = std::rc::Rc::new(RefCell::new(Some(sender)));
+            for event in ["change", "cancel"] {
+                let sender = sender.clone();
+                let done = Closure::<dyn FnMut()>::new(move || {
+                    if let Some(s) = sender.borrow_mut().take() {
+                        let _ = s.send(());
+                    }
+                });
+                input.add_event_listener_with_callback(event, done.as_ref().unchecked_ref())?;
+                done.forget();
+            }
+            input.click();
+            let _ = receiver.await;
+            input.remove();
+
+            let Some(file) = input.files().and_then(|files| files.get(0)) else {
+                return Ok(None);
+            };
+            let buffer = wasm_bindgen_futures::JsFuture::from(file.array_buffer()).await?;
+            let bytes = js_sys::Uint8Array::new(&buffer).to_vec();
+            let _ = std_fs::remove_dir_all(UPLOADS);
+            let path = Path::new(UPLOADS).join(file.name().replace('/', "_"));
+            std_fs::write(&path, bytes).map_err(|e| JsValue::from_str(&e.to_string()))?;
+            Ok(Some(path))
+        }
+    }
+
     /// Synchronous file system API, a subset of `std::fs`.
     pub mod std_fs {
         use super::*;
@@ -558,6 +651,22 @@ mod web {
             }
             pub fn sync_all(&self) -> io::Result<()> {
                 Ok(())
+            }
+        }
+
+        impl Drop for File {
+            // A file written under `browser_files::DOWNLOADS` is handed to the browser as a
+            // download once written, then removed.
+            fn drop(&mut self) {
+                if self.write && self.path.starts_with(super::browser_files::DOWNLOADS) {
+                    let name = self
+                        .path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| "liana-export".to_string());
+                    super::browser_files::download(&name, &self.buf);
+                    let _ = remove_file(&self.path);
+                }
             }
         }
 

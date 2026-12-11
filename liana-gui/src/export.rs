@@ -1,7 +1,6 @@
 use std::{
     collections::{BTreeSet, HashMap},
     fmt::Display,
-    fs::{self, File},
     io::{Read, Write},
     path::{Path, PathBuf},
     str::FromStr,
@@ -13,6 +12,7 @@ use bip138::{descriptor::dpk_to_root_pk, Decrypted, EncryptedBackup};
 use tokio::sync::mpsc::{channel, unbounded_channel, Sender, UnboundedReceiver, UnboundedSender};
 
 use crate::compat::{
+    std_fs::{self as fs, File},
     task::{JoinError, JoinHandle},
     time::sleep,
 };
@@ -71,7 +71,7 @@ macro_rules! send_progress {
 
 async fn open_file_write(path: &Path) -> Result<File, Error> {
     let dir = path.parent().ok_or(Error::NoParentDir)?;
-    if !dir.exists() {
+    if !crate::compat::path_exists(dir) {
         fs::create_dir_all(dir)?;
     }
     let file = File::create(path)?;
@@ -1452,10 +1452,16 @@ pub async fn export_labels(
     Ok(())
 }
 
-/// Browsers give no file paths: import and export go through the web front end instead.
+/// Browsers give no file paths: exports are written to a directory whose files the browser
+/// downloads, and imports are copied from the file the user picks.
 #[cfg(target_arch = "wasm32")]
-pub async fn get_path(_filename: String, _write: bool) -> Option<PathBuf> {
-    None
+pub async fn get_path(filename: String, write: bool) -> Option<PathBuf> {
+    use crate::compat::browser_files;
+    if write {
+        Some(std::path::Path::new(browser_files::DOWNLOADS).join(filename))
+    } else {
+        browser_files::pick().await
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
