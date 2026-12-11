@@ -34,6 +34,22 @@ All in `lianad`, none of them changing behaviour on desktop:
   placeholder `run` function.
 - `Cargo.toml`: the `embed` feature, and `bdk_electrum` moved to non-WebAssembly targets.
 
+## Phones: keyboard, copy and paste
+
+iced draws Liana's screens on a canvas, and its browser backend has no on-screen keyboard or
+clipboard support. `app/src/textbridge.rs` tells `app/static/textbridge.js` where the text fields
+are; a tap on one focuses a hidden textarea, which brings up the phone's keyboard, and what is typed
+or pasted there is forwarded to the canvas as key presses. Copy buttons write to the system
+clipboard through `app/patches/window_clipboard` (iced's clipboard crate, with a browser backend
+added; used only by the web build). On narrow screens the app is drawn at down to 75% size so that
+Liana's desktop layouts fit.
+
+## Network
+
+`<meta name="liana-network">` in `app/index.html` sets the network the app opens on; it must match
+the node. `build.sh` writes it from `LIANA_NETWORK` (`bitcoin`, `signet`, `testnet`, `testnet4`,
+`regtest`; default `signet`).
+
 ## Your node
 
 The wallet reads the chain from your own Bitcoin Core node, served under `node/` next to the app

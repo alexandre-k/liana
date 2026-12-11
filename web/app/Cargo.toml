@@ -20,7 +20,7 @@ tracing-wasm = "0.2"
 tracing = "0.1"
 js-sys = "0.3"
 wasm-bindgen = "0.2"
-web-sys = { version = "0.3", features = ["Worker", "WorkerOptions", "WorkerType", "MessageEvent"] }
+web-sys = { version = "0.3", features = ["Document", "Element", "Window", "Worker", "WorkerOptions", "WorkerType", "MessageEvent"] }
 # Pick the browser random source for both getrandom versions in the tree.
 getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
 # Browser features for crates deep in liana-gui's tree (feature unification, no upstream change).
@@ -29,6 +29,8 @@ rustls-pki-types = { version = "1", features = ["web"] }
 uuid = { version = "1", features = ["js"] }
 getrandom03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
 [patch.crates-io]
+# Clipboard for browsers (see patches/window_clipboard/Cargo.toml).
+window_clipboard = { path = "patches/window_clipboard" }
 iced = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
 iced_core = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
 iced_runtime = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }

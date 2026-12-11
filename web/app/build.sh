@@ -15,5 +15,8 @@ for f in dist/liana-web-app_bg.wasm dist/liana_web_core.wasm; do
   wasm-opt -O3 --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext \
     --enable-mutable-globals -o "$f" "$f"
 done
-cp index.html dist/ && cp -r static/* dist/
+# LIANA_NETWORK: the network of the node the app is deployed with (default: signet).
+sed "s/name=\"liana-network\" content=\"[a-z0-9]*\"/name=\"liana-network\" content=\"${LIANA_NETWORK:-signet}\"/" \
+  index.html > dist/index.html
+cp -r static/* dist/
 ls -l dist
