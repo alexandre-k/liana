@@ -13,3 +13,5 @@ publish = false
 liana = { path = "../../liana" }
 lianad = { path = "../../lianad", default-features = false, features = ["embed"] }
 log = "0.4"
+# Same version and features as upstream liana-gui, so backups are interchangeable with desktop Liana.
+bip138 = { version = "=0.2.0", default-features = false, features = ["miniscript_12", "rand", "base64", "v0", "descriptor_backup"] }

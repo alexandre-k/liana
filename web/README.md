@@ -15,6 +15,7 @@ and pick up its security fixes.
 | `core/` | `liana-web-core`: runs upstream `lianad` through its `embed` feature, without threads, in a WebAssembly (WASI) worker. Holds the browser-side Bitcoin backends (a mock for now; compact block filters next). |
 | `ui/` | `liana-web-ui`: spike rendering upstream `liana-ui` components with iced in the browser (WebGL). Sample data only. |
 | `scripts/` | Build and run helpers. |
+| `BACKUP.md` | Design of the automatic encrypted backup to Google Drive and iCloud. |
 
 Both crates are standalone Cargo workspaces, so the upstream root `Cargo.toml` is untouched.
 Their `Cargo.lock` started as a copy of the root one, to keep dependency versions identical.
