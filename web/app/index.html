@@ -8,7 +8,19 @@
        regtest. Without it, the app opens on Bitcoin mainnet (users can switch in the launcher). -->
   <meta name="liana-network" content="signet">
   <title>Liana</title>
-  <style>html, body { margin: 0; height: 100%; background: #141414; }</style>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #141414; }
+    /* Liana's desktop code sizes its window (saved size, minimum 1000x650); winit turns that into
+       a fixed canvas size. In a browser the canvas always fills the page instead, and winit
+       reports that size back to the app. No focus ring around the whole app either. */
+    canvas {
+      position: fixed; inset: 0;
+      width: 100% !important; height: 100% !important;
+      min-width: 0 !important; min-height: 0 !important;
+      max-width: none !important; max-height: none !important;
+      outline: none !important;
+    }
+  </style>
 </head>
 <body>
   <script src="./textbridge.js"></script>
