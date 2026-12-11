@@ -1,0 +1,68 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: bitcoind
+  namespace: bitcoin
+spec:
+  serviceName: bitcoind
+  replicas: 1
+  selector:
+    matchLabels:
+      app: bitcoind
+  template:
+    metadata:
+      labels:
+        app: bitcoind
+    spec:
+      terminationGracePeriodSeconds: 600   # let bitcoind flush its cache on shutdown
+      containers:
+        - name: bitcoind
+          image: bitcoin/bitcoin:32.1
+          args:
+            - bitcoind
+            - -conf=/etc/bitcoin/bitcoin.conf
+            - -rpcauth=$(RPCAUTH)
+          env:
+            - name: RPCAUTH
+              valueFrom:
+                secretKeyRef:
+                  name: bitcoind-rpc
+                  key: rpcauth
+          ports:
+            - { name: rpc, containerPort: 8332 }
+            - { name: p2p, containerPort: 8333 }
+          resources:
+            requests: { cpu: "1", memory: 2Gi }
+            limits: { memory: 6Gi }
+          readinessProbe:
+            tcpSocket: { port: rpc }
+            periodSeconds: 30
+          volumeMounts:
+            - { name: data, mountPath: /home/bitcoin/.bitcoin }
+            - { name: config, mountPath: /etc/bitcoin, readOnly: true }
+      volumes:
+        - name: config
+          configMap:
+            name: bitcoind-config
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        # k3s default (local-path). Point at a fast SSD.
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: 1Ti
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bitcoind
+  namespace: bitcoin
+spec:
+  selector:
+    app: bitcoind
+  ports:
+    - { name: rpc, port: 8332, targetPort: rpc }
+    - { name: p2p, port: 8333, targetPort: p2p }

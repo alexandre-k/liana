@@ -1,0 +1,60 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: electrs
+  namespace: bitcoin
+spec:
+  serviceName: electrs
+  replicas: 1
+  selector:
+    matchLabels:
+      app: electrs
+  template:
+    metadata:
+      labels:
+        app: electrs
+    spec:
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: electrs
+          image: getumbrel/electrs:v0.12.0
+          env:
+            - { name: ELECTRS_NETWORK, value: bitcoin }   # "signet" for signet
+            - { name: ELECTRS_DB_DIR, value: /data/db }
+            - { name: ELECTRS_DAEMON_RPC_ADDR, value: "bitcoind.bitcoin.svc.cluster.local:8332" }
+            - { name: ELECTRS_DAEMON_P2P_ADDR, value: "bitcoind.bitcoin.svc.cluster.local:8333" }
+            - { name: ELECTRS_ELECTRUM_RPC_ADDR, value: "0.0.0.0:50001" }
+            - { name: ELECTRS_LOG_FILTERS, value: INFO }
+            - name: ELECTRS_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: bitcoind-rpc
+                  key: electrs-auth
+          ports:
+            - { name: electrum, containerPort: 50001 }
+          resources:
+            requests: { cpu: 500m, memory: 1Gi }
+            limits: { memory: 4Gi }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: 150Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: electrs
+  namespace: bitcoin
+spec:
+  selector:
+    app: electrs
+  ports:
+    - { name: electrum, port: 50001, targetPort: electrum }

@@ -1,0 +1,34 @@
+# Exposes the node to your tailnet only, through the Tailscale Kubernetes operator
+# (https://tailscale.com/kb/1236/kubernetes-operator). Nothing here is reachable
+# from the public internet. Share the "liana-node" machine with friends from the
+# Tailscale admin console.
+apiVersion: v1
+kind: Service
+metadata:
+  name: liana-node
+  namespace: bitcoin
+  annotations:
+    tailscale.com/hostname: liana-node
+spec:
+  type: LoadBalancer
+  loadBalancerClass: tailscale
+  selector:
+    app: electrs
+  ports:
+    - { name: electrum, port: 50001, targetPort: electrum }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bitcoind-tailnet
+  namespace: bitcoin
+  annotations:
+    tailscale.com/hostname: bitcoind
+spec:
+  type: LoadBalancer
+  loadBalancerClass: tailscale
+  selector:
+    app: bitcoind
+  ports:
+    - { name: rest, port: 8332, targetPort: rpc }   # REST (/rest/...) + authenticated RPC
+    - { name: p2p, port: 8333, targetPort: p2p }    # BIP157 compact filters over P2P

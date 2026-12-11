@@ -1,0 +1,31 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bitcoind-config
+  namespace: bitcoin
+data:
+  bitcoin.conf: |
+    # Mainnet. For signet, add `signet=1` and put the options below under a [signet] section.
+    server=1
+    printtoconsole=1
+    # Electrs needs the full, unpruned chain.
+    prune=0
+    # Bigger cache speeds up the initial sync. Lower it (e.g. 1000) once synced.
+    dbcache=4000
+
+    # BIP157/158 compact block filters, for light clients such as a browser wallet.
+    blockfilterindex=1
+    peerblockfilters=1
+
+    # Unauthenticated read-only REST interface (/rest/...), served on the RPC port.
+    rest=1
+
+    # RPC: listen inside the pod network only. Credentials come from the
+    # `bitcoind-rpc` Secret via -rpcauth (see the StatefulSet).
+    rpcbind=0.0.0.0
+    rpcallowip=10.42.0.0/16
+    rpcallowip=10.43.0.0/16
+
+    # P2P: also serves compact filters to peers that ask for them.
+    listen=1
+    bind=0.0.0.0
