@@ -29,6 +29,7 @@ Browser tab
 | `app/` | The app: `liana-gui` started in a browser tab (`src/main.rs`), the worker, the input bridges, the WebUSB Ledger source. `build.sh` builds everything into `app/dist`. |
 | `core/` | `liana-web-core`: upstream `lianad` through its `embed` feature, as a WebAssembly module for the worker, and the compact block filters backend. |
 | `ledger/` | Ledger over WebUSB: the USB transport for Ledger's own Bitcoin client (the same client desktop Liana uses through `async-hwi`). |
+| `scripts/gdrive-token.js` | Server side of the Google Drive backup sign-in (nginx njs), see below. |
 | `app/patches/` | Two third-party crates patched for browsers, used by the web build only: `window_clipboard` (iced's clipboard, browser backend added) and `async-hwi` (its Ledger code without the native USB parts). |
 | `ui/` | The first UI spike (sample data). Superseded by `app/`. |
 | `scripts/` | Build and test helpers. |
@@ -72,6 +73,39 @@ browser's file picker. The wallet's own files live in the browser: the GUI's in 
 the daemon's (including its SQLite database) in IndexedDB. Clearing the site's data deletes them,
 so keep the backup (`BACKUP.md`).
 
+## Google Drive backup
+
+The open wallets' backups (the file of Settings > Import/export > Export wallet, made by Liana's
+own code) are kept up to date in a "Liana backups" folder of the user's Google Drive, optionally
+encrypted with a passphrase (PBKDF2-SHA256, 600,000 rounds, and AES-256-GCM, with the browser's
+own crypto). A "Back up to Google Drive" button at the top right sets it up. To restore, Liana's
+wallet import screen has a separate "Restore from Google Drive" entry next to its own "Import a
+backup": it lists the backups, asks for the passphrase if needed, and then runs Liana's own import.
+
+- `liana-gui/src/app/cloud_backup.rs` makes the backup at most once a minute while a wallet is
+  open, and hands it to the page only when it changed.
+- `app/static/cloud.js` signs in, encrypts and uploads; `app/static/gdrive-callback.*` is the page
+  Google sends the user back to. Only the `drive.file` scope is asked: Liana sees the files it
+  created, nothing else of the Drive.
+- Google sign-in uses the authorization code flow with PKCE. So that backups keep syncing without
+  signing in again every hour, the server adds the OAuth client secret when the browser exchanges
+  the code and refreshes its token: `POST gdrive/token` and `POST gdrive/refresh`, see
+  `scripts/gdrive-token.js` (nginx njs). They keep no state and never see wallet data.
+
+Setup, once:
+
+1. In the Google Cloud console, create a project and enable the Google Drive API.
+2. Google Auth Platform > Branding: app name and support email. Audience: External. Data access:
+   add the `.../auth/drive.file` scope (non-sensitive). Publish the app ("In production"): in
+   "Testing", Google ends the sign-in after 7 days and only listed test users can use it.
+3. Clients > Create client > Web application. Authorized JavaScript origin: the app's origin
+   (such as `https://liana.home.arpa`). Authorized redirect URI: the origin followed by
+   `/gdrive-callback.html`. Google only accepts hosts whose top-level domain is on the public
+   suffix list (`.arpa` is) and HTTPS.
+4. Build with `LIANA_GOOGLE_CLIENT_ID=<client id>`, and give the server the client ID and secret
+   (`LIANA_GOOGLE_CLIENT_ID`, `LIANA_GOOGLE_CLIENT_SECRET`) for `gdrive/token` and `gdrive/refresh`.
+5. CSP: add `connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com`.
+
 ## Signing devices
 
 - **Ledger over USB** (desktop Chrome and Edge, Chrome on Android; iPhones have no WebUSB): a
@@ -96,6 +130,9 @@ APIs for `liana_gui::compat`, which re-exports them on desktop.
   - New: `src/compat.rs` (platform layer), `src/daemon/web.rs` (daemon client for the worker).
   - `Cargo.toml`: native-only dependencies moved under a target section; browser dependencies.
   - `src/hw.rs`: Ledger over WebUSB on wasm (`hw::web`), desktop devices native only.
+  - `src/app/mod.rs` and new `src/app/cloud_backup.rs`: Google Drive backup of the open wallet.
+  - `src/installer/message.rs`, `src/installer/view/mod.rs`, `src/installer/step/descriptor/mod.rs`:
+    the separate "Restore from Google Drive" entry, which reuses Liana's own backup import.
   - `src/export.rs`: file access through compat; `get_path` downloads and file picker on wasm.
   - `src/installer/mod.rs`, `src/launcher.rs`, `src/loader.rs`, `src/app/mod.rs`,
     `src/app/settings/mod.rs`: compat file, runtime and URL calls; no node setup on wasm.
@@ -117,11 +154,11 @@ wasm-bindgen-cli 0.2.129, binaryen's `wasm-opt` (version 123).
 
 ```sh
 export WASI_SDK=/path/to/wasi-sdk-25.0-x86_64-linux
-LIANA_NETWORK=bitcoin web/app/build.sh      # into web/app/dist
+LIANA_NETWORK=bitcoin LIANA_GOOGLE_CLIENT_ID=... web/app/build.sh   # into web/app/dist
 ```
 
 Serve `dist/` with gzip or brotli for `.wasm`, and `.wasm` as `application/wasm`. With a CSP:
-`script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'`.
+`script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'`, plus the Google Drive hosts above.
 
 To try it without a node, `web/core`'s `testnode_server` serves the built app and a fake signet
 node, with `POST /control/pay?address=..&sat=..` and `POST /control/mine?n=..`:

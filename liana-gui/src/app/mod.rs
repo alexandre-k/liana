@@ -1,6 +1,8 @@
 #![allow(clippy::result_large_err)]
 
 pub mod cache;
+#[cfg(target_arch = "wasm32")]
+mod cloud_backup;
 pub mod config;
 pub mod menu;
 pub mod message;
@@ -167,6 +169,10 @@ pub struct App<S: SettingsTrait = LianaSettings> {
     internal_bitcoind: Option<Bitcoind>,
 
     panels: Panels<S>,
+
+    /// Browser build: needed for the cloud drive backup (see `cloud_backup`).
+    #[cfg(target_arch = "wasm32")]
+    config: Arc<Config>,
 }
 
 /// Type alias for the standard Liana application.
@@ -217,6 +223,8 @@ impl<S: SettingsTrait> App<S> {
                 daemon,
                 wallet,
                 internal_bitcoind,
+                #[cfg(target_arch = "wasm32")]
+                config,
             },
             cmd,
         )
@@ -488,6 +496,14 @@ impl<S: SettingsTrait> App<S> {
     }
 
     pub fn update(&mut self, message: Message) -> Task<Message> {
+        #[cfg(target_arch = "wasm32")]
+        cloud_backup::poke(
+            &self.cache.datadir_path,
+            self.cache.network,
+            &self.config,
+            &self.wallet,
+            &self.daemon,
+        );
         match message {
             Message::Fiat(FiatMessage::GetPriceResult(fiat_price, feerate)) => {
                 let feerate_changed = self.cache.feerate_estimate != feerate;

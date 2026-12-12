@@ -402,12 +402,73 @@ mod web {
             }
         }
 
+        thread_local! {
+            static NEXT_PICK_FROM_CLOUD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+        }
+
+        /// The cloud drive bridge of the page (`window.lianaCloud`, see web/app/static/cloud.js),
+        /// if the page has one and it is configured.
+        fn cloud() -> Option<JsValue> {
+            let window: JsValue = web_sys::window()?.into();
+            let cloud = js_sys::Reflect::get(&window, &"lianaCloud".into()).ok()?;
+            let available = call(&cloud, "available", &[]).ok()?;
+            available.is_truthy().then_some(cloud)
+        }
+
+        fn call(target: &JsValue, method: &str, args: &[JsValue]) -> Result<JsValue, JsValue> {
+            let f: js_sys::Function = js_sys::Reflect::get(target, &method.into())?.dyn_into()?;
+            f.apply(target, &args.iter().collect::<js_sys::Array>())
+        }
+
+        /// Whether wallet backups can be kept in a cloud drive from this page.
+        pub fn cloud_available() -> bool {
+            cloud().is_some()
+        }
+
+        /// Make the next [`pick`] choose a backup from the cloud drive instead of a local file.
+        pub fn pick_next_from_cloud() {
+            NEXT_PICK_FROM_CLOUD.with(|c| c.set(true));
+        }
+
+        /// Hand the latest backup of a wallet to the cloud drive bridge, which keeps it synced.
+        pub fn cloud_backup_changed(wallet_id: &str, name: &str, network: &str, json: &str) {
+            if let Some(cloud) = cloud() {
+                if let Err(e) = call(
+                    &cloud,
+                    "backupChanged",
+                    &[wallet_id.into(), name.into(), network.into(), json.into()],
+                ) {
+                    tracing::error!("Cloud backup bridge failed: {:?}", e);
+                }
+            }
+        }
+
+        async fn pick_from_cloud() -> Result<Option<PathBuf>, JsValue> {
+            let cloud = cloud().ok_or("no cloud drive configured")?;
+            let promise: js_sys::Promise = call(&cloud, "pick", &[])?.dyn_into()?;
+            let picked = wasm_bindgen_futures::JsFuture::from(promise).await?;
+            if picked.is_null() || picked.is_undefined() {
+                return Ok(None);
+            }
+            let name = js_sys::Reflect::get(&picked, &"name".into())?
+                .as_string()
+                .unwrap_or_else(|| "backup.json".to_string());
+            let bytes =
+                js_sys::Uint8Array::new(&js_sys::Reflect::get(&picked, &"bytes".into())?).to_vec();
+            let _ = std_fs::remove_dir_all(UPLOADS);
+            let path = Path::new(UPLOADS).join(name.replace('/', "_"));
+            std_fs::write(&path, bytes).map_err(|e| JsValue::from_str(&e.to_string()))?;
+            Ok(Some(path))
+        }
+
         async fn try_pick() -> Result<Option<PathBuf>, JsValue> {
+            if NEXT_PICK_FROM_CLOUD.with(|c| c.replace(false)) {
+                return pick_from_cloud().await;
+            }
             let document = web_sys::window()
                 .and_then(|w| w.document())
                 .ok_or("no document")?;
-            let input: web_sys::HtmlInputElement =
-                document.create_element("input")?.dyn_into()?;
+            let input: web_sys::HtmlInputElement = document.create_element("input")?.dyn_into()?;
             input.set_type("file");
             input.style().set_property("display", "none")?;
             document.body().ok_or("no body")?.append_child(&input)?;

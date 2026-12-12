@@ -83,11 +83,16 @@ function openKeyboard() {
   ta.setSelectionRange(SENTINEL.length, SENTINEL.length);
 }
 
+// Page elements drawn over the app (such as the cloud drive dialog, cloud.js) are marked with
+// this attribute; while one is open, the bridge leaves the focus alone.
+const overlayOpen = () => document.querySelector("[data-liana-overlay]") !== null;
+
 // Called by the app after every update.
 window.lianaTextFields = (rects, focusedIndex, scaleFactor) => {
   fields = Array.from(rects);
   focused = focusedIndex;
   scale = scaleFactor;
+  if (overlayOpen()) return;
   if (focused < 0) {
     if (document.activeElement === ta && performance.now() > tapGraceUntil) ta.blur();
     return;
@@ -103,7 +108,7 @@ document.addEventListener(
   "touchend",
   (e) => {
     const t = e.changedTouches[0];
-    if (!t) return;
+    if (!t || overlayOpen()) return;
     const i = hit(t.clientX, t.clientY);
     if (i >= 0) {
       placeOver(i);

@@ -8,6 +8,8 @@ use crate::{
     app::{settings, wallet::Wallet},
     dir::LianaDirectory,
 };
+#[cfg(target_arch = "wasm32")]
+use async_hwi::ledger;
 #[cfg(not(target_arch = "wasm32"))]
 use async_hwi::{
     bitbox::{api::runtime, BitBox02, PairingBitbox02},
@@ -15,8 +17,6 @@ use async_hwi::{
     jade::{self, Jade},
     ledger, specter,
 };
-#[cfg(target_arch = "wasm32")]
-use async_hwi::ledger;
 use async_hwi::{DeviceKind, Error as HWIError, Version, HWI};
 use iced::futures::{SinkExt, Stream};
 use liana::miniscript::bitcoin::{bip32::Fingerprint, hashes::hex::FromHex, Network};
@@ -503,7 +503,10 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                 .cloned()
                 .collect();
             let _ = output
-                .send(HardwareWalletMessage::List(ConnectedList { new: hws, still }))
+                .send(HardwareWalletMessage::List(ConnectedList {
+                    new: hws,
+                    still,
+                }))
                 .await;
         }
     })

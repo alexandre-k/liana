@@ -16,7 +16,10 @@ for f in dist/liana-web-app_bg.wasm dist/liana_web_core.wasm; do
     --enable-mutable-globals -o "$f" "$f"
 done
 # LIANA_NETWORK: the network of the node the app is deployed with (default: signet).
-sed "s/name=\"liana-network\" content=\"[a-z0-9]*\"/name=\"liana-network\" content=\"${LIANA_NETWORK:-signet}\"/" \
+# LIANA_GOOGLE_CLIENT_ID: OAuth client ID for wallet backups to Google Drive (default: none, no
+# Google Drive backup). The server must also answer gdrive/token and gdrive/refresh (web/README.md).
+sed -e "s/name=\"liana-network\" content=\"[a-z0-9]*\"/name=\"liana-network\" content=\"${LIANA_NETWORK:-signet}\"/" \
+  -e "s/name=\"liana-google-client-id\" content=\"[^\"]*\"/name=\"liana-google-client-id\" content=\"${LIANA_GOOGLE_CLIENT_ID:-}\"/" \
   index.html > dist/index.html
 cp -r static/* dist/
 ls -l dist
