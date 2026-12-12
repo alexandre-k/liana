@@ -99,9 +99,11 @@ Setup, once:
    add the `.../auth/drive.file` scope (non-sensitive). Publish the app ("In production"): in
    "Testing", Google ends the sign-in after 7 days and only listed test users can use it.
 3. Clients > Create client > Web application. Authorized JavaScript origin: the app's origin
-   (such as `https://liana.home.arpa`). Authorized redirect URI: the origin followed by
-   `/gdrive-callback.html`. Google only accepts hosts whose top-level domain is on the public
-   suffix list (`.arpa` is) and HTTPS.
+   (such as `https://liana.example.com`). Authorized redirect URI: the origin followed by
+   `/gdrive-callback.html`. Google wants HTTPS and a host under a public top-level domain; a
+   home-only name such as `liana.home.arpa` may be refused. A tailnet name
+   (`<machine>.<tailnet>.ts.net`) or a name under a domain you own works, even if it only
+   resolves at home.
 4. Build with `LIANA_GOOGLE_CLIENT_ID=<client id>`, and give the server the client ID and secret
    (`LIANA_GOOGLE_CLIENT_ID`, `LIANA_GOOGLE_CLIENT_SECRET`) for `gdrive/token` and `gdrive/refresh`.
 5. CSP: add `connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com`.
