@@ -5,7 +5,7 @@ use std::{
     sync::Arc,
 };
 
-use async_hwi::{bitbox::api::btc::Fingerprint, DeviceKind, Version, HWI};
+use async_hwi::{DeviceKind, Version, HWI};
 use bip138::{
     backend::{Active as Miniscript, Backend},
     Decrypted, EncryptedBackup, EncryptedMetadata,
@@ -16,6 +16,7 @@ use iced::{
     widget::{column, row, tooltip, Column, Space},
     Length, Task,
 };
+use liana::miniscript::bitcoin::bip32::Fingerprint;
 use liana::{
     bip39::Mnemonic,
     descriptors::LianaDescriptor,
@@ -1171,7 +1172,8 @@ mod tests {
     #[derive(Debug)]
     struct FakeDevice;
 
-    #[async_trait]
+    #[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
+    #[cfg_attr(not(target_arch = "wasm32"), async_trait)]
     impl HWI for FakeDevice {
         fn device_kind(&self) -> DeviceKind {
             DeviceKind::Ledger

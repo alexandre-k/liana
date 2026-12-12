@@ -1,4 +1,5 @@
-use std::time::{Duration, SystemTime, SystemTimeError, UNIX_EPOCH};
+use crate::compat::time::{SystemTime, SystemTimeError, UNIX_EPOCH};
+use std::time::Duration;
 
 use liana::miniscript::bitcoin::{
     bip32::{ChildNumber, DerivationPath},

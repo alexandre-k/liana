@@ -1,0 +1,51 @@
+# async-hwi 0.0.35 (BSD-3-Clause, https://github.com/wizardsardine/async-hwi), the signing device
+# library desktop Liana uses, patched for browsers so that its own Ledger code (`ledger::Ledger`)
+# runs over a WebUSB transport there. The only changes: the native USB (hidapi) and TCP simulator
+# parts of the `ledger` module are left out on wasm32, and `Ledger::new` builds one from any
+# transport. Used through [patch.crates-io] in web/app/Cargo.toml only: desktop Liana is unaffected.
+[package]
+name = "async-hwi"
+version = "0.0.35"
+readme = "README.md"
+description = "Async hardware wallet interface"
+license-file = "LICENSE"
+edition = "2018"
+authors = ["Edouard Paris <m@edouard.paris>"]
+repository = "https://github.com/wizardsardine/async-hwi"
+
+[features]
+default = ["ledger", "specter", "coldcard", "bitbox", "jade", "service", "rustls"]
+bitbox = ["tokio", "hidapi", "bitbox-api", "regex"]
+coldcard = ["dep:coldcard", "regex"]
+specter = ["tokio", "tokio-serial", "serialport"]
+jade = ["tokio", "tokio-serial", "serde", "serde_bytes", "serde_cbor", "serialport", "reqwest"]
+ledger = ["regex", "tokio", "ledger_bitcoin_client", "ledger-transport-hidapi", "ledger-apdu", "hidapi"]
+regex = ["dep:regex"]
+rustls = ["reqwest?/rustls"]
+rustls-no-provider = ["reqwest?/rustls-no-provider"]
+service = ["bitbox", "coldcard", "jade", "ledger", "specter", "tracing", "hex", "crossbeam"]
+
+[dependencies]
+async-trait = "0.1.52"
+futures = "0.3"
+bitcoin = { version = "0.32", default-features = false, features = ["base64", "serde", "std"] }
+tokio-serial = { version = "5.4.1", optional = true }
+serialport = { version = "4.3", optional = true }
+serde = { version = "1.0", features = ["derive"], optional = true }
+serde_bytes = { version = "0.11.14", optional = true }
+serde_cbor = { version = "0.11", optional = true }
+reqwest = { version = "0.13", default-features = false, features = ["json"] , optional = true}
+bitbox-api = { version = "0.9.0", default-features = false, features = ["usb", "tokio", "multithreaded", "simulator"], optional = true }
+coldcard = { version = "0.13.0", optional = true }
+ledger_bitcoin_client = { version = "0.6.0", optional = true }
+ledger-apdu = { version = "0.10", optional = true }
+regex = { version = "1.6.0", optional = true }
+tracing = { version = "0.1.37", optional = true }
+hex = { version = "0.4.3", optional = true }
+crossbeam = { version = "0.8.4", features = ["crossbeam-channel"], optional = true }
+
+# Native only: USB through hidapi, and the TCP simulator.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ledger-transport-hidapi = { version = "0.10.0", optional = true }
+hidapi = { version = "2.5.1", features = ["linux-static-hidraw"], default-features = false, optional = true }
+tokio = { version = "1.21.0", features = ["net", "time", "io-util", "sync", "macros"], optional = true }

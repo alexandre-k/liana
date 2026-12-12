@@ -111,6 +111,11 @@ impl Step for ImportDescriptor {
                 self.paste_descriptor_expanded = expanded;
                 None
             }
+            #[cfg(target_arch = "wasm32")]
+            Message::ImportBackupFromCloud => {
+                crate::compat::browser_files::pick_next_from_cloud();
+                return self.update(hws, Message::ImportBackup);
+            }
             Message::ImportBackup => {
                 self.imported_backup = None;
                 let modal = ExportModal::new(None, ImportExportType::FromBackup(self.network));

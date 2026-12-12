@@ -1,6 +1,9 @@
+// Native-only code paths are compiled out in browsers, which leaves some items unused there.
+#![cfg_attr(target_arch = "wasm32", allow(unused))]
 pub mod app;
 pub mod args;
 pub mod backup;
+pub mod compat;
 pub mod daemon;
 #[cfg(feature = "debugger")]
 pub mod debug;

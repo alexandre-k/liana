@@ -309,7 +309,23 @@ pub fn import_descriptor<'a>(
             !paste_descriptor_expanded,
         )),
     });
-    let import = column![import_backup, paste_descriptor].spacing(20);
+    #[allow(unused_mut)]
+    let mut import = column![import_backup].spacing(20);
+    // Browser build: restore from the cloud drive the backups are synced to, next to (not in
+    // place of) the import of a backup file.
+    #[cfg(target_arch = "wasm32")]
+    if crate::compat::browser_files::cloud_available() {
+        import = import.push(list::entry_action_accent(
+            accent,
+            Tile::Import,
+            "Restore from Google Drive",
+            Some("Backups synced from Liana in the browser"),
+            None::<Element<'_, Message>>,
+            button::EntryWidth::Standard,
+            Some(Message::ImportBackupFromCloud),
+        ));
+    }
+    let import = import.push(paste_descriptor);
     let backup_imported: Option<Element<'_, Message>> = imported_backup.then_some(
         row![
             new::b5_bold(t!("installer-backup-imported")),

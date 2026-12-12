@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <!-- The network of the node this app is deployed with: bitcoin, signet, testnet, testnet4 or
+       regtest. Without it, the app opens on Bitcoin mainnet (users can switch in the launcher). -->
+  <meta name="liana-network" content="signet">
+  <!-- Google OAuth client ID for wallet backups to Google Drive (see static/cloud.js). Empty: no
+       Google Drive backup. -->
+  <meta name="liana-google-client-id" content="">
+  <title>Liana</title>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #141414; }
+    /* Liana's desktop code sizes its window (saved size, minimum 1000x650); winit turns that into
+       a fixed canvas size. In a browser the canvas always fills the page instead, and winit
+       reports that size back to the app. No focus ring around the whole app either. */
+    canvas {
+      position: fixed; inset: 0;
+      width: 100% !important; height: 100% !important;
+      min-width: 0 !important; min-height: 0 !important;
+      max-width: none !important; max-height: none !important;
+      outline: none !important;
+    }
+  </style>
+</head>
+<body>
+  <script src="./textbridge.js"></script>
+  <script src="./ledger.js"></script>
+  <script src="./cloud.js"></script>
+  <script type="module">
+    import init from "./liana-web-app.js";
+    init();
+  </script>
+</body>
+</html>

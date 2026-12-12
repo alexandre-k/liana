@@ -102,7 +102,7 @@ impl FiatAmountConverter {
         self.request.currency
     }
 
-    pub fn requested_at(&self) -> std::time::Instant {
+    pub fn requested_at(&self) -> crate::compat::time::Instant {
         self.request.instant
     }
 
@@ -182,7 +182,7 @@ mod tests {
         let request = cache::FiatPriceRequest {
             source: PriceSource::CoinGecko,
             currency: Currency::USD,
-            instant: std::time::Instant::now(),
+            instant: crate::compat::time::Instant::now(),
         };
         // Try with non-positive prices.
         for price in &[-1000.0, -10.5, -0.0, 0.0] {

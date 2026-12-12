@@ -1,6 +1,8 @@
 #![allow(clippy::result_large_err)]
 
 pub mod cache;
+#[cfg(target_arch = "wasm32")]
+mod cloud_backup;
 pub mod config;
 pub mod menu;
 pub mod message;
@@ -11,13 +13,13 @@ pub mod wallet;
 
 mod error;
 
-use std::fs::OpenOptions;
+use crate::compat::std_fs::OpenOptions;
 use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::compat::runtime::Handle;
 use iced::{clipboard, widget::operation, Subscription, Task};
-use tokio::runtime::Handle;
 use tracing::{error, info, warn};
 
 pub use liana::miniscript::bitcoin;
@@ -167,6 +169,10 @@ pub struct App<S: SettingsTrait = LianaSettings> {
     internal_bitcoind: Option<Bitcoind>,
 
     panels: Panels<S>,
+
+    /// Browser build: needed for the cloud drive backup (see `cloud_backup`).
+    #[cfg(target_arch = "wasm32")]
+    config: Arc<Config>,
 }
 
 /// Type alias for the standard Liana application.
@@ -217,6 +223,8 @@ impl<S: SettingsTrait> App<S> {
                 daemon,
                 wallet,
                 internal_bitcoind,
+                #[cfg(target_arch = "wasm32")]
+                config,
             },
             cmd,
         )
@@ -341,7 +349,7 @@ impl<S: SettingsTrait> App<S> {
     }
 
     pub fn on_tick(&mut self) -> Task<Message> {
-        let tick = std::time::Instant::now();
+        let tick = crate::compat::time::Instant::now();
         let mut tasks =
             vec![self
                 .panels
@@ -488,6 +496,14 @@ impl<S: SettingsTrait> App<S> {
     }
 
     pub fn update(&mut self, message: Message) -> Task<Message> {
+        #[cfg(target_arch = "wasm32")]
+        cloud_backup::poke(
+            &self.cache.datadir_path,
+            self.cache.network,
+            &self.config,
+            &self.wallet,
+            &self.daemon,
+        );
         match message {
             Message::Fiat(FiatMessage::GetPriceResult(fiat_price, feerate)) => {
                 let feerate_changed = self.cache.feerate_estimate != feerate;
@@ -573,7 +589,7 @@ impl<S: SettingsTrait> App<S> {
                 operation::snap_to(view::DASHBOARD_SCROLLABLE, operation::RelativeOffset::START),
             ]),
             Message::View(view::Message::OpenUrl(url)) => {
-                if let Err(e) = open::that_detached(&url) {
+                if let Err(e) = crate::compat::open_url(&url) {
                     tracing::error!("Error opening '{}': {}", url, e);
                 }
                 Task::none()
