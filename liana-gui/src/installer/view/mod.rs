@@ -318,8 +318,8 @@ pub fn import_descriptor<'a>(
         import = import.push(list::entry_action_accent(
             accent,
             Tile::Import,
-            "Restore from Google Drive",
-            Some("Backups synced from Liana in the browser"),
+            crate::compat::browser_files::cloud_restore_label(),
+            Some("Backups made by Liana in the browser"),
             None::<Element<'_, Message>>,
             button::EntryWidth::Standard,
             Some(Message::ImportBackupFromCloud),

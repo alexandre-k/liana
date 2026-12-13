@@ -82,6 +82,12 @@ own crypto). A "Back up to Google Drive" button at the top right sets it up. To 
 wallet import screen has a separate "Restore from Google Drive" entry next to its own "Import a
 backup": it lists the backups, asks for the passphrase if needed, and then runs Liana's own import.
 
+iCloud Drive has no web API, so on iPhones and iPads the same file is saved with the share sheet
+("Save to Files", then iCloud Drive), on the friend's tap: the backup button reminds them when a
+wallet changed since the last save, and the restore entry opens the file picker. No setup is
+needed; `LIANA_ICLOUD_BACKUP` in `build.sh` turns it on for every browser (`on`) or off (`off`).
+Details in `BACKUP.md`.
+
 - `liana-gui/src/app/cloud_backup.rs` makes the backup at most once a minute while a wallet is
   open, and hands it to the page only when it changed.
 - `app/static/cloud.js` signs in, encrypts and uploads; `app/static/gdrive-callback.*` is the page
@@ -134,7 +140,8 @@ APIs for `liana_gui::compat`, which re-exports them on desktop.
   - `src/hw.rs`: Ledger over WebUSB on wasm (`hw::web`), desktop devices native only.
   - `src/app/mod.rs` and new `src/app/cloud_backup.rs`: Google Drive backup of the open wallet.
   - `src/installer/message.rs`, `src/installer/view/mod.rs`, `src/installer/step/descriptor/mod.rs`:
-    the separate "Restore from Google Drive" entry, which reuses Liana's own backup import.
+    the separate restore entry ("Restore from Google Drive", "from iCloud Drive" or both, named by
+    `cloud.js`), which reuses Liana's own backup import.
   - `src/export.rs`: file access through compat; `get_path` downloads and file picker on wasm.
   - `src/installer/mod.rs`, `src/launcher.rs`, `src/loader.rs`, `src/app/mod.rs`,
     `src/app/settings/mod.rs`: compat file, runtime and URL calls; no node setup on wasm.
@@ -174,6 +181,8 @@ cd web/core && cargo run --bin testnode_server -- ../app/dist 8767
 ```sh
 cd web/core && cargo test            # compact filters backend driving the upstream daemon
 cd web/ledger && cargo test          # USB framing and wallet policy
+# cloud.js (Google Drive and iCloud Drive backup dialogs), in jsdom: needs `npm install jsdom fake-indexeddb`
+node web/scripts/test-cloud.mjs web/app/static/cloud.js
 node web/scripts/test-reactor.mjs web/app/dist/liana_web_core.wasm /tmp/d http://127.0.0.1:8767
 ```
 

@@ -1,4 +1,4 @@
-// Wallet backups kept in the user's Google Drive.
+// Wallet backups kept in the user's Google Drive or iCloud Drive.
 //
 // The app hands over each open wallet's backup when it changes (`backupChanged`, called from
 // liana-gui/src/app/cloud_backup.rs): the same file as Settings > Import/export > Export wallet.
@@ -13,14 +13,16 @@
 // API directly, and only with the `drive.file` scope: Liana sees the files it created, nothing
 // else of the user's Drive.
 //
-// Configuration: <meta name="liana-google-client-id" content="..."> in index.html. Without it,
+// iCloud Drive has no web API: see the iCloud Drive section below. Both drives share the
+// encryption code and the backup button; each has its own settings and passphrase.
+//
+// Configuration, in index.html: <meta name="liana-google-client-id" content="..."> for Google
+// Drive (without it, no Google Drive backup); <meta name="liana-icloud-backup" content="...">
+// for iCloud Drive: empty for iPhones and iPads only, "on" for every browser (where the share
+// sheet can't take files, the backup is downloaded instead), "off" for none. With neither drive,
 // there's no cloud backup and Liana's screens don't offer it.
 (() => {
   const CLIENT_ID = document.querySelector("meta[name=liana-google-client-id]")?.content?.trim();
-  if (!CLIENT_ID) {
-    window.lianaCloud = { available: () => false };
-    return;
-  }
 
   const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
   const REVOKE_URL = "https://oauth2.googleapis.com/revoke";
@@ -47,7 +49,7 @@
     saveSettings(s);
     render();
   };
-  const connected = () => !!settings().refreshToken;
+  const connected = () => !!CLIENT_ID && !!settings().refreshToken;
 
   // --- Small helpers. ---
 
@@ -97,9 +99,10 @@
       };
     });
   }
-  const storedKey = () => keyStore("readonly", (s) => s.get("backup"));
-  const storeKey = (key) => keyStore("readwrite", (s) => s.put(key, "backup"));
-  const forgetKey = () => keyStore("readwrite", (s) => s.delete("backup"));
+  // One key per drive: "backup" for Google Drive, "backup-icloud" for iCloud Drive.
+  const storedKey = (name = "backup") => keyStore("readonly", (s) => s.get(name));
+  const storeKey = (key, name = "backup") => keyStore("readwrite", (s) => s.put(key, name));
+  const forgetKey = (name = "backup") => keyStore("readwrite", (s) => s.delete(name));
 
   async function encrypt(text) {
     const s = settings();
@@ -107,6 +110,10 @@
     if (!key || !s.salt) {
       throw new Error("Set the backup passphrase: tap here, then Change encryption.");
     }
+    return encryptWith(text, key, s.salt);
+  }
+
+  async function encryptWith(text, key, salt) {
     const iv = random(12);
     const data = await crypto.subtle.encrypt(
       { name: "AES-GCM", iv },
@@ -116,7 +123,7 @@
     return JSON.stringify({
       format: ENVELOPE,
       version: 1,
-      kdf: { name: "PBKDF2", hash: "SHA-256", iterations: KDF_ITERATIONS, salt: s.salt },
+      kdf: { name: "PBKDF2", hash: "SHA-256", iterations: KDF_ITERATIONS, salt },
       cipher: { name: "AES-GCM", iv: b64(iv) },
       data: b64(data),
     });
@@ -323,15 +330,22 @@
     return { body, headers: { "Content-Type": `multipart/related; boundary=${boundary}` } };
   }
 
-  async function upload(walletId, name, network, json) {
-    // One file per descriptor and network, whichever device or install backs it up (the
-    // wallet ID also holds the time the wallet was added to this install).
-    const key = `${walletId.split("-")[0].replace(/[^a-z0-9]/gi, "")}-${network}`;
-    const s = settings();
-    const content = s.encrypt ? await encrypt(json) : json;
+  // One file per descriptor and network, whichever device or install backs it up (the wallet ID
+  // also holds the time the wallet was added to this install).
+  const walletKey = (walletId, network) =>
+    `${walletId.split("-")[0].replace(/[^a-z0-9]/gi, "")}-${network}`;
+
+  function backupFileName(name, network, encrypted) {
     // Without the invisible direction marks Liana's translations put around names.
     const safe = name.replace(/[\u2066-\u2069]/g, "").replace(/[\\/:*?"<>|]/g, "_");
-    const fileName = `Liana - ${safe} (${network})${s.encrypt ? ".encrypted" : ""}.json`;
+    return `Liana - ${safe} (${network})${encrypted ? ".encrypted" : ""}.json`;
+  }
+
+  async function upload(walletId, name, network, json) {
+    const key = walletKey(walletId, network);
+    const s = settings();
+    const content = s.encrypt ? await encrypt(json) : json;
+    const fileName = backupFileName(name, network, s.encrypt);
     const parent = await folder();
     const [existing] = await query(
       `appProperties has { key='lianaWallet' and value='${key}' } and trashed = false`,
@@ -405,6 +419,367 @@
     return new Uint8Array(await res.arrayBuffer());
   }
 
+  // --- iCloud Drive. ---
+  //
+  // iCloud Drive has no web API. On iPhone and iPad, the backup file is handed to the system
+  // share sheet (Web Share API), where "Save to Files" then iCloud Drive keeps it. Sharing needs
+  // a tap, so this backup is not automatic: when a wallet's backup changes, the backup button
+  // asks for a new save. Restoring opens the file picker, which shows iCloud Drive. The file is
+  // the same as Google Drive's (and Settings > Import/export > Export wallet), so desktop Liana
+  // imports it when it's not encrypted.
+
+  const ICLOUD_SETTINGS = "liana-icloud";
+  const ICLOUD_KEY = "backup-icloud";
+  const ICLOUD_FOLDER = "Liana backups";
+
+  const isIPhoneOrIPad =
+    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    // iPads ask for desktop sites, as a Mac with a touch screen.
+    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const shareable = (files) => {
+    try {
+      return !!navigator.canShare?.({ files });
+    } catch {
+      return false;
+    }
+  };
+  const ICLOUD_MODE = document.querySelector("meta[name=liana-icloud-backup]")?.content?.trim();
+  const ICLOUD =
+    ICLOUD_MODE === "on" ||
+    (ICLOUD_MODE !== "off" &&
+      isIPhoneOrIPad &&
+      shareable([new File(["{}"], "probe.json", { type: "application/json" })]));
+
+  // { enabled, encrypt, salt, saved: { [walletKey]: { name, network, at, digest } }, restored: [digest] }
+  const icloudSettings = () => JSON.parse(localStorage.getItem(ICLOUD_SETTINGS) || "{}");
+  const icloudUpdate = (f) => {
+    const s = icloudSettings();
+    f(s);
+    localStorage.setItem(ICLOUD_SETTINGS, JSON.stringify(s));
+    render();
+  };
+
+  // Latest backup of each wallet opened in this session, with its digest.
+  const icloudLatest = new Map();
+
+  // Digest of a backup without its date, to tell whether the copy saved to iCloud is current.
+  async function backupDigest(json) {
+    let undated = json;
+    try {
+      const b = JSON.parse(json);
+      delete b.date;
+      undated = JSON.stringify(b);
+    } catch {}
+    return b64(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(undated)));
+  }
+
+  async function icloudChanged(walletId, b) {
+    const digest = await backupDigest(b.json);
+    icloudLatest.set(walletId, { ...b, digest });
+    render();
+  }
+
+  // Wallets whose latest backup isn't saved to iCloud yet: [[walletId, backup]].
+  function icloudToSave() {
+    const s = icloudSettings();
+    return [...icloudLatest].filter(
+      ([id, b]) =>
+        s.saved?.[walletKey(id, b.network)]?.digest !== b.digest &&
+        !(s.restored || []).includes(b.digest),
+    );
+  }
+
+  async function applyICloudEncryption(choice) {
+    if (choice) {
+      await storeKey(choice.key, ICLOUD_KEY);
+      icloudUpdate((s) => {
+        s.encrypt = true;
+        s.salt = choice.salt;
+      });
+    } else {
+      await forgetKey(ICLOUD_KEY).catch(() => {});
+      icloudUpdate((s) => {
+        s.encrypt = false;
+        delete s.salt;
+      });
+    }
+  }
+
+  // The files to save, made ahead of the tap: the share sheet only opens from the tap itself.
+  async function icloudFiles(wallets) {
+    const s = icloudSettings();
+    const key = s.encrypt ? await storedKey(ICLOUD_KEY) : null;
+    if (s.encrypt && (!key || !s.salt)) {
+      throw new Error("Set the backup passphrase again, with Change encryption.");
+    }
+    return Promise.all(
+      wallets.map(async ([id, b]) => ({
+        id,
+        b,
+        file: new File(
+          [s.encrypt ? await encryptWith(b.json, key, s.salt) : b.json],
+          backupFileName(b.name, b.network, s.encrypt),
+          { type: "application/json" },
+        ),
+      })),
+    );
+  }
+
+  function downloadFile(file) {
+    const url = URL.createObjectURL(file);
+    const a = el("a", { href: url, download: file.name });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  function markSaved(prepared) {
+    icloudUpdate((s) => {
+      s.enabled = true;
+      s.saved = s.saved || {};
+      for (const { id, b } of prepared) {
+        s.saved[walletKey(id, b.network)] = {
+          name: b.name,
+          network: b.network,
+          at: Date.now(),
+          digest: b.digest,
+        };
+      }
+    });
+  }
+
+  // Settings of the iCloud backup, or its setup the first time.
+  function openICloud() {
+    const s = icloudSettings();
+    if (!s.enabled) {
+      const enc = passphraseFields(true);
+      const err = el("p", { className: "lc-err" });
+      const go = el("button", { className: "lc-primary", textContent: "Continue" });
+      go.addEventListener("click", async () => {
+        err.textContent = "";
+        try {
+          go.disabled = true;
+          await applyICloudEncryption(await enc.read());
+          openICloudSave();
+        } catch (e) {
+          err.textContent = e.message;
+          go.disabled = false;
+        }
+      });
+      openDialog(
+        el("h2", { textContent: "Back up to iCloud Drive" }),
+        el("p", {
+          textContent:
+            "Liana saves a backup file of your open wallets to iCloud Drive. It holds what's needed to restore a wallet: its descriptor, labels and settings. It does not hold your private keys, which stay on your signing devices.",
+        }),
+        el("p", {
+          textContent: `iPhone doesn't let web apps write to iCloud by themselves, so you save each backup with the share sheet: tap Save to Files, then iCloud Drive, ideally in a "${ICLOUD_FOLDER}" folder. When a wallet changes, the backup button reminds you to save it again.`,
+        }),
+        el("p", {
+          textContent:
+            "Without encryption, anyone who can read the file can see your wallet's addresses and balances, but can't spend.",
+        }),
+        enc.node,
+        err,
+        el("div", { className: "lc-row" }, go, cancelButton()),
+      );
+      return;
+    }
+
+    const saved = Object.values(s.saved || {});
+    const toSave = icloudToSave();
+    const now = el("button", { className: "lc-primary", textContent: "Save to Files" });
+    now.disabled = !icloudLatest.size;
+    now.addEventListener("click", () => openICloudSave());
+    const change = el("button", { className: "lc-plain", textContent: "Change encryption" });
+    change.addEventListener("click", () => openICloudEncryption());
+    const off = el("button", { className: "lc-plain", textContent: "Turn off" });
+    off.addEventListener("click", async () => {
+      await forgetKey(ICLOUD_KEY).catch(() => {});
+      localStorage.removeItem(ICLOUD_SETTINGS);
+      render();
+      closeDialog();
+    });
+    openDialog(
+      el("h2", { textContent: "iCloud Drive backup" }),
+      el("p", {
+        textContent: toSave.length
+          ? `${toSave.map(([, b]) => b.name).join(", ")} changed since the last save. Save again to keep the backup in iCloud Drive up to date.`
+          : icloudLatest.size
+            ? "The backups saved from this device are up to date."
+            : "Open a wallet to back it up.",
+      }),
+      ...saved.map((w) =>
+        el("p", { textContent: `${w.name} (${w.network}): saved ${new Date(w.at).toLocaleString()}` }),
+      ),
+      el("p", {
+        textContent: `Backups are saved${s.encrypt ? ", encrypted with your passphrase," : ""} where you choose in Files. To restore, Liana's wallet import screen opens Files.`,
+      }),
+      el("div", { className: "lc-row" }, now, change, off, cancelButton("Close")),
+    );
+  }
+
+  // Make the files, then hand them to the share sheet on the user's tap.
+  async function openICloudSave() {
+    const wallets = icloudToSave().length ? icloudToSave() : [...icloudLatest];
+    const err = el("p", { className: "lc-err" });
+    const go = el("button", { className: "lc-primary", textContent: "Preparing…", disabled: true });
+    const download = el("button", { className: "lc-plain", textContent: "Download instead", hidden: true });
+    openDialog(
+      el("h2", { textContent: "Save to iCloud Drive" }),
+      el("p", {
+        textContent: wallets.length
+          ? `In the share sheet, tap Save to Files, then pick iCloud Drive and a folder such as "${ICLOUD_FOLDER}". If a backup is already there, replace it.`
+          : "Open a wallet to back it up.",
+      }),
+      err,
+      el("div", { className: "lc-row" }, go, download, cancelButton()),
+    );
+    if (!wallets.length) return;
+    let prepared;
+    try {
+      prepared = await icloudFiles(wallets);
+    } catch (e) {
+      err.textContent = e.message;
+      return;
+    }
+    const files = prepared.map((p) => p.file);
+    const canShare = shareable(files);
+    go.textContent = canShare ? "Save to Files" : "Download";
+    go.disabled = false;
+    go.addEventListener("click", () => {
+      err.textContent = "";
+      if (!canShare) {
+        files.forEach(downloadFile);
+        markSaved(prepared);
+        closeDialog();
+        return;
+      }
+      // Called right in the tap, with nothing awaited before: the share sheet needs it.
+      navigator.share({ files }).then(
+        () => {
+          markSaved(prepared);
+          closeDialog();
+        },
+        (e) => {
+          if (e.name === "AbortError") return; // Closed without saving.
+          err.textContent = `The share sheet didn't open (${e.message}). You can download the file and move it to iCloud Drive in Files.`;
+          download.hidden = false;
+        },
+      );
+    });
+    download.addEventListener("click", () => {
+      files.forEach(downloadFile);
+      markSaved(prepared);
+      closeDialog();
+    });
+  }
+
+  function openICloudEncryption() {
+    const enc = passphraseFields(!!icloudSettings().encrypt);
+    const err = el("p", { className: "lc-err" });
+    const save = el("button", { className: "lc-primary", textContent: "Save" });
+    save.addEventListener("click", async () => {
+      try {
+        save.disabled = true;
+        await applyICloudEncryption(await enc.read());
+        // Backups already in iCloud Drive keep their encryption until saved again.
+        icloudUpdate((s) => (s.saved = {}));
+        openICloudSave();
+      } catch (e) {
+        err.textContent = e.message;
+        save.disabled = false;
+      }
+    });
+    openDialog(
+      el("h2", { textContent: "Backup encryption" }),
+      el("p", { textContent: "Applies to the next saves. Files already in iCloud Drive stay as they were." }),
+      enc.node,
+      err,
+      el("div", { className: "lc-row" }, save, cancelButton()),
+    );
+  }
+
+  // Ask the user for a backup file (Files shows iCloud Drive). Resolves to { name, bytes } or null.
+  function pickFromICloud() {
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (v) => {
+        if (settled) return;
+        settled = true;
+        closeDialog();
+        resolve(v);
+      };
+      const err = el("p", { className: "lc-err" });
+      const input = el("input", { type: "file", accept: ".json,application/json", hidden: true });
+      const remember = async (bytes) => {
+        // A wallet restored from this file needs no new save until it changes.
+        const digest = await backupDigest(new TextDecoder().decode(bytes));
+        icloudUpdate((s) => (s.restored = [digest, ...(s.restored || [])].slice(0, 10)));
+      };
+      input.addEventListener("change", async () => {
+        const file = input.files?.[0];
+        input.value = "";
+        if (!file) return;
+        try {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          const env = envelope(bytes);
+          if (!env) {
+            await remember(bytes);
+            return finish({ name: file.name, bytes });
+          }
+          askPassphrase(file.name, env, async (bytes) => {
+            await remember(bytes);
+            finish({ name: file.name.replace(".encrypted", ""), bytes });
+          });
+        } catch (e) {
+          err.textContent = e.message;
+        }
+      });
+      const askPassphrase = (name, env, done) => {
+        const pass = el("input", { type: "password", placeholder: "Passphrase", autocomplete: "current-password" });
+        const perr = el("p", { className: "lc-err" });
+        const ok = el("button", { className: "lc-primary", textContent: "Decrypt" });
+        const run = async () => {
+          ok.disabled = true;
+          try {
+            const bytes = await decrypt(env, pass.value);
+            // Keep this device's next saves encrypted with the same passphrase.
+            const salt = random(16);
+            await applyICloudEncryption({ salt: b64(salt), key: await deriveKey(pass.value, salt) });
+            icloudUpdate((s) => (s.enabled = true));
+            await done(bytes);
+          } catch {
+            perr.textContent = "Wrong passphrase.";
+            ok.disabled = false;
+          }
+        };
+        ok.addEventListener("click", run);
+        pass.addEventListener("keydown", (e) => e.key === "Enter" && run());
+        openDialog(
+          el("h2", { textContent: "Encrypted backup" }),
+          el("p", { textContent: `Enter the passphrase of "${name}".` }),
+          pass,
+          perr,
+          el("div", { className: "lc-row" }, ok, cancelButton("Cancel", () => finish(null))),
+        );
+        pass.focus();
+      };
+      const choose = el("button", { className: "lc-primary", textContent: "Choose the backup file" });
+      choose.addEventListener("click", () => input.click());
+      openDialog(
+        el("h2", { textContent: "Restore from iCloud Drive" }),
+        el("p", {
+          textContent: `Choose the backup file you saved to iCloud Drive, for example in the "${ICLOUD_FOLDER}" folder. Its name starts with "Liana - ".`,
+        }),
+        input,
+        err,
+        el("div", { className: "lc-row" }, choose, cancelButton("Cancel", () => finish(null))),
+      );
+    });
+  }
+
   // --- Interface. ---
 
   const style = document.createElement("style");
@@ -440,8 +815,33 @@
   const button = document.createElement("button");
   button.className = "lc-btn";
   button.innerHTML = '<span class="lc-dot"></span><span class="lc-label"></span>';
-  button.addEventListener("click", () => openSettings());
+  button.addEventListener("click", () => openHome());
   document.body.appendChild(button);
+
+  // The backup button: straight to the drive's settings, or a choice when both are available.
+  function openHome() {
+    if (!ICLOUD) return openSettings();
+    if (!CLIENT_ID) return openICloud();
+    const row = (title, state, open) => {
+      const b = el("button", {}, title, el("small", { textContent: state.rank ? state.label : "Off" }));
+      b.addEventListener("click", open);
+      return b;
+    };
+    openDialog(
+      el("h2", { textContent: "Wallet backups" }),
+      el("p", {
+        textContent:
+          "Keep a backup of your wallets in a cloud drive. It holds what's needed to restore a wallet: its descriptor, labels and settings, never your private keys.",
+      }),
+      el(
+        "div",
+        { className: "lc-list" },
+        row("Google Drive", driveState(), () => openSettings()),
+        row("iCloud Drive", icloudState(), () => openICloud()),
+      ),
+      el("div", { className: "lc-row" }, cancelButton("Close")),
+    );
+  }
 
   function el(tag, props = {}, ...children) {
     const e = document.createElement(tag);
@@ -450,22 +850,34 @@
     return e;
   }
 
+  // How each drive's backup stands: rank 0 off, 1 on, 2 saving, 3 waiting on the user, 4 problem.
+  const GREY = "#777";
+  const GREEN = "#00ff66";
+  const AMBER = "#ffb36b";
+  const RED = "#ff6b6b";
+
+  function driveState() {
+    if (!connected()) return { rank: 0, label: "Back up to Google Drive", color: GREY };
+    if (status.error) return { rank: 4, label: "Drive backup: problem", color: RED };
+    if (status.busy || pending.size) return { rank: 2, label: "Drive backup: saving…", color: AMBER };
+    return { rank: 1, label: "Drive backup: on", color: GREEN };
+  }
+
+  function icloudState() {
+    if (!icloudSettings().enabled) return { rank: 0, label: "Back up to iCloud", color: GREY };
+    if (icloudToSave().length) return { rank: 3, label: "iCloud backup: save needed", color: AMBER };
+    return { rank: 1, label: "iCloud backup: saved", color: GREEN };
+  }
+
   function render() {
     const dot = button.querySelector(".lc-dot");
     const label = button.querySelector(".lc-label");
-    if (!connected()) {
-      label.textContent = "Back up to Google Drive";
-      dot.style.background = "#777";
-    } else if (status.error) {
-      label.textContent = "Drive backup: problem";
-      dot.style.background = "#ff6b6b";
-    } else if (status.busy || pending.size) {
-      label.textContent = "Drive backup: saving…";
-      dot.style.background = "#ffb36b";
-    } else {
-      label.textContent = "Drive backup: on";
-      dot.style.background = "#00ff66";
-    }
+    const states = [CLIENT_ID && driveState(), ICLOUD && icloudState()].filter(Boolean);
+    // The drive that needs attention most; with none set up yet, one button for both.
+    const top = states.reduce((a, b) => (b.rank > a.rank ? b : a), states[0]);
+    const anyOn = states.some((s) => s.rank > 0);
+    label.textContent = states.length > 1 && !anyOn ? "Back up wallets" : top.label;
+    dot.style.background = top.color;
   }
 
   let dialog = null;
@@ -662,8 +1074,31 @@
     return b;
   }
 
-  // Ask the user for a backup in their Drive. Resolves to { name, bytes } or null.
+  // Ask the user which drive to restore from. Resolves to { name, bytes } or null.
   function pick() {
+    if (!ICLOUD) return pickFromDrive();
+    if (!CLIENT_ID) return pickFromICloud();
+    return new Promise((resolve) => {
+      const row = (title, detail, from) => {
+        const b = el("button", {}, title, el("small", { textContent: detail }));
+        b.addEventListener("click", () => resolve(from()));
+        return b;
+      };
+      openDialog(
+        el("h2", { textContent: "Restore a wallet" }),
+        el(
+          "div",
+          { className: "lc-list" },
+          row("Google Drive", `The "${FOLDER_NAME}" folder of your Google Drive`, pickFromDrive),
+          row("iCloud Drive", "A backup file you saved to Files", pickFromICloud),
+        ),
+        el("div", { className: "lc-row" }, cancelButton("Cancel", () => resolve(null))),
+      );
+    });
+  }
+
+  // Ask the user for a backup in their Drive. Resolves to { name, bytes } or null.
+  function pickFromDrive() {
     return new Promise((resolve) => {
       let settled = false;
       const finish = (v) => {
@@ -778,17 +1213,31 @@
   // Latest backup of each wallet opened in this session, to back up on demand.
   const lastBackups = new Map();
 
+  if (!CLIENT_ID && !ICLOUD) {
+    button.remove();
+    window.lianaCloud = { available: () => false };
+    return;
+  }
+
   window.lianaCloud = {
     available: () => true,
     backupChanged(walletId, name, network, json) {
       const b = { name: name.replace(/[\u2066-\u2069]/g, ""), network, json };
       lastBackups.set(walletId, b);
+      if (ICLOUD) icloudChanged(walletId, b);
       if (!connected()) return;
       pending.set(walletId, b);
       render();
       sync();
     },
     pick,
+    // Title of the restore entry of Liana's wallet import screen.
+    restoreLabel: () =>
+      CLIENT_ID && ICLOUD
+        ? "Restore from Google Drive or iCloud"
+        : CLIENT_ID
+          ? "Restore from Google Drive"
+          : "Restore from iCloud Drive",
   };
 
   // Coming back from a full-page sign-in (where popups aren't available).

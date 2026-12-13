@@ -425,6 +425,15 @@ mod web {
             cloud().is_some()
         }
 
+        /// Title of the wallet import screen's entry restoring from the cloud drives the page
+        /// offers (Google Drive, iCloud Drive or both).
+        pub fn cloud_restore_label() -> String {
+            cloud()
+                .and_then(|cloud| call(&cloud, "restoreLabel", &[]).ok())
+                .and_then(|label| label.as_string())
+                .unwrap_or_else(|| "Restore from a cloud backup".to_string())
+        }
+
         /// Make the next [`pick`] choose a backup from the cloud drive instead of a local file.
         pub fn pick_next_from_cloud() {
             NEXT_PICK_FROM_CLOUD.with(|c| c.set(true));

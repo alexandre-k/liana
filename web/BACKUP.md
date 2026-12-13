@@ -40,13 +40,34 @@ Fully automatic, from the browser, with no server in between.
 
 There is no web API for iCloud Drive. Two options:
 
-- **Share sheet (default):** the app hands the file to iOS's share sheet (Web Share API), and the
-  friend taps "Save to Files", then iCloud Drive. One tap, free, works in a home-screen web app,
-  and the file is visible in Files for desktop restore. Not automatic.
-- **CloudKit JS (optional):** automatic backup to the friend's iCloud through Apple's CloudKit
+- **Share sheet (built, `app/static/cloud.js`):** the app hands the file to iOS's share sheet
+  (Web Share API), and the friend taps "Save to Files", then iCloud Drive. One tap, free, no
+  setup by the operator, works in a home-screen web app, and the file is visible in Files for
+  desktop restore. Not automatic: sharing needs a tap.
+- **CloudKit JS (not built):** automatic backup to the friend's iCloud through Apple's CloudKit
   web API, after "Sign in with Apple". Needs an Apple Developer Program membership and a
   CloudKit container. The file lives in the app's container, not in iCloud Drive, so restores go
   through this app.
+
+How the share sheet backup works:
+
+- Offered on iPhones and iPads where the share sheet takes files (`navigator.canShare`).
+  `<meta name="liana-icloud-backup">` in `index.html` (`LIANA_ICLOUD_BACKUP` in `build.sh`):
+  empty for that default, `on` for every browser (a download where the share sheet can't take
+  files, useful to test on a desktop), `off` for none.
+- Same file as the Google Drive backup, with the same optional passphrase encryption (on by
+  default for iCloud), but its own passphrase setting and key (`backup-icloud` in the
+  `liana-cloud` IndexedDB), so either drive can be turned off alone.
+- The files are made before the "Save to Files" tap, because Safari opens the share sheet only
+  from the tap itself, with nothing awaited before it.
+- The app remembers a digest of each wallet's backup (without its date) when it was saved. When
+  a wallet's backup changes (labels, settings), the backup button turns amber, "iCloud backup:
+  save needed", until the friend saves it again. A closed share sheet counts as not saved. iOS
+  doesn't say where the file went, so "saved" means the share sheet finished.
+- Restore: the wallet import screen's restore entry ("Restore from iCloud Drive", or "from
+  Google Drive or iCloud" when both are on) opens the file picker, which shows iCloud Drive,
+  asks for the passphrase if the file is encrypted, then runs Liana's own import. An unencrypted
+  file also imports with Liana's own "Import a backup", here or in desktop Liana.
 
 ## Security notes
 
