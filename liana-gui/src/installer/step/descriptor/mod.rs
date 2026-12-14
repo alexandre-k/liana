@@ -112,8 +112,8 @@ impl Step for ImportDescriptor {
                 None
             }
             #[cfg(target_arch = "wasm32")]
-            Message::ImportBackupFromCloud => {
-                crate::compat::browser_files::pick_next_from_cloud();
+            Message::ImportBackupFromCloud(source) => {
+                crate::compat::browser_files::pick_next_from_cloud(source);
                 return self.update(hws, Message::ImportBackup);
             }
             Message::ImportBackup => {

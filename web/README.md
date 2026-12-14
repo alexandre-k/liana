@@ -108,6 +108,27 @@ Setup, once:
    (`LIANA_GOOGLE_CLIENT_ID`, `LIANA_GOOGLE_CLIENT_SECRET`) for `gdrive/token` and `gdrive/refresh`.
 5. CSP: add `connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com`.
 
+## iCloud Drive and Proton Drive backup
+
+Neither iCloud Drive nor Proton Drive has a web API a page can use, so these backups are a file
+the user saves there. The top right button offers it next to Google Drive (alone when Google Drive
+isn't configured): "Back up to iCloud or Proton Drive" makes the same backup file, optionally
+encrypted the same way, and saves it with:
+
+- the share sheet on phones and tablets (Web Share API): on iPhone, "Save to Files", then iCloud
+  Drive or Proton Drive; on Android, the Proton Drive app or another drive app. Chrome on Android
+  doesn't share `.json` files, so there the file is a `.txt`, which Liana imports all the same;
+- the save dialog on computers that have one (Chrome, Edge), to the iCloud Drive or Proton Drive
+  folder;
+- a download elsewhere.
+
+Browsers only allow this after a tap, so it isn't automatic: when an open wallet's backup differs
+from the last saved one (ignoring its date), the button turns orange, "Backup: save a new copy".
+To restore, Liana's wallet import screen has a separate "Restore from iCloud, Proton Drive or a
+file" entry, also next to its own "Import a backup": it opens the file picker (which shows iCloud
+Drive and Proton Drive on iPhone), asks for the passphrase of an encrypted backup, and then runs
+Liana's own import. All of it is in `app/static/cloud.js`; nothing needs configuring.
+
 ## Signing devices
 
 - **Ledger over USB** (desktop Chrome and Edge, Chrome on Android; iPhones have no WebUSB): a
@@ -134,7 +155,8 @@ APIs for `liana_gui::compat`, which re-exports them on desktop.
   - `src/hw.rs`: Ledger over WebUSB on wasm (`hw::web`), desktop devices native only.
   - `src/app/mod.rs` and new `src/app/cloud_backup.rs`: Google Drive backup of the open wallet.
   - `src/installer/message.rs`, `src/installer/view/mod.rs`, `src/installer/step/descriptor/mod.rs`:
-    the separate "Restore from Google Drive" entry, which reuses Liana's own backup import.
+    the separate "Restore from Google Drive" and "Restore from iCloud, Proton Drive or a file"
+    entries (one per source the page offers), which reuse Liana's own backup import.
   - `src/export.rs`: file access through compat; `get_path` downloads and file picker on wasm.
   - `src/installer/mod.rs`, `src/launcher.rs`, `src/loader.rs`, `src/app/mod.rs`,
     `src/app/settings/mod.rs`: compat file, runtime and URL calls; no node setup on wasm.

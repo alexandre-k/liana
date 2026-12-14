@@ -403,7 +403,8 @@ mod web {
         }
 
         thread_local! {
-            static NEXT_PICK_FROM_CLOUD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+            static NEXT_PICK_FROM_CLOUD: std::cell::RefCell<Option<String>> =
+                const { std::cell::RefCell::new(None) };
         }
 
         /// The cloud drive bridge of the page (`window.lianaCloud`, see web/app/static/cloud.js),
@@ -425,9 +426,42 @@ mod web {
             cloud().is_some()
         }
 
-        /// Make the next [`pick`] choose a backup from the cloud drive instead of a local file.
-        pub fn pick_next_from_cloud() {
-            NEXT_PICK_FROM_CLOUD.with(|c| c.set(true));
+        /// A place backups can be restored from, offered by the page's bridge.
+        pub struct RestoreSource {
+            pub id: String,
+            pub title: String,
+            pub subtitle: String,
+        }
+
+        /// The places backups can be restored from (`lianaCloud.restoreSources()`), such as
+        /// Google Drive, or a file saved to iCloud Drive, Proton Drive or another drive.
+        pub fn restore_sources() -> Vec<RestoreSource> {
+            let Some(cloud) = cloud() else {
+                return Vec::new();
+            };
+            let Ok(list) = call(&cloud, "restoreSources", &[]) else {
+                return Vec::new();
+            };
+            let get = |v: &JsValue, k: &str| {
+                js_sys::Reflect::get(v, &k.into())
+                    .ok()
+                    .and_then(|v| v.as_string())
+                    .unwrap_or_default()
+            };
+            js_sys::Array::from(&list)
+                .iter()
+                .map(|v| RestoreSource {
+                    id: get(&v, "id"),
+                    title: get(&v, "title"),
+                    subtitle: get(&v, "subtitle"),
+                })
+                .collect()
+        }
+
+        /// Make the next [`pick`] ask the page's bridge for a backup from `source` (one of
+        /// [`restore_sources`]) instead of opening the file picker.
+        pub fn pick_next_from_cloud(source: String) {
+            NEXT_PICK_FROM_CLOUD.with(|c| *c.borrow_mut() = Some(source));
         }
 
         /// Hand the latest backup of a wallet to the cloud drive bridge, which keeps it synced.
@@ -443,9 +477,9 @@ mod web {
             }
         }
 
-        async fn pick_from_cloud() -> Result<Option<PathBuf>, JsValue> {
+        async fn pick_from_cloud(source: String) -> Result<Option<PathBuf>, JsValue> {
             let cloud = cloud().ok_or("no cloud drive configured")?;
-            let promise: js_sys::Promise = call(&cloud, "pick", &[])?.dyn_into()?;
+            let promise: js_sys::Promise = call(&cloud, "pick", &[source.into()])?.dyn_into()?;
             let picked = wasm_bindgen_futures::JsFuture::from(promise).await?;
             if picked.is_null() || picked.is_undefined() {
                 return Ok(None);
@@ -462,8 +496,8 @@ mod web {
         }
 
         async fn try_pick() -> Result<Option<PathBuf>, JsValue> {
-            if NEXT_PICK_FROM_CLOUD.with(|c| c.replace(false)) {
-                return pick_from_cloud().await;
+            if let Some(source) = NEXT_PICK_FROM_CLOUD.with(|c| c.borrow_mut().take()) {
+                return pick_from_cloud(source).await;
             }
             let document = web_sys::window()
                 .and_then(|w| w.document())

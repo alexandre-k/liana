@@ -311,18 +311,19 @@ pub fn import_descriptor<'a>(
     });
     #[allow(unused_mut)]
     let mut import = column![import_backup].spacing(20);
-    // Browser build: restore from the cloud drive the backups are synced to, next to (not in
-    // place of) the import of a backup file.
+    // Browser build: restore from the cloud drive the backups are synced to, or from a backup
+    // file saved to any drive (iCloud Drive, Proton Drive...), next to (not in place of) the
+    // import of a backup file.
     #[cfg(target_arch = "wasm32")]
-    if crate::compat::browser_files::cloud_available() {
+    for source in crate::compat::browser_files::restore_sources() {
         import = import.push(list::entry_action_accent(
             accent,
             Tile::Import,
-            "Restore from Google Drive",
-            Some("Backups synced from Liana in the browser"),
+            source.title,
+            Some(source.subtitle),
             None::<Element<'_, Message>>,
             button::EntryWidth::Standard,
-            Some(Message::ImportBackupFromCloud),
+            Some(Message::ImportBackupFromCloud(source.id)),
         ));
     }
     let import = import.push(paste_descriptor);

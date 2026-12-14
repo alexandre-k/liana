@@ -1,4 +1,17 @@
-// Wallet backups kept in the user's Google Drive.
+// Wallet backups kept in the user's Google Drive, iCloud Drive, Proton Drive or any other drive.
+//
+// Two ways, which can be used together:
+// - Google Drive (when configured, see below): automatic, through Google's API.
+// - A backup file saved to any drive (iCloud Drive, Proton Drive, a USB stick...). Neither iCloud
+//   nor Proton Drive has a web API, so the file goes through the system's share sheet ("Save to
+//   Files" on iPhone, then iCloud Drive or Proton Drive), the browser's save dialog on computers,
+//   or a download. Browsers only allow this after a tap, so it isn't automatic: when a wallet
+//   changes, the top right button asks to save a new copy. Restoring picks the file with the
+//   browser's file picker, which shows iCloud Drive and Proton Drive on iPhone.
+//
+// Both keep the same file as Settings > Import/export > Export wallet, optionally encrypted.
+//
+// The rest of this comment is about Google Drive.
 //
 // The app hands over each open wallet's backup when it changes (`backupChanged`, called from
 // liana-gui/src/app/cloud_backup.rs): the same file as Settings > Import/export > Export wallet.
@@ -17,10 +30,8 @@
 // there's no cloud backup and Liana's screens don't offer it.
 (() => {
   const CLIENT_ID = document.querySelector("meta[name=liana-google-client-id]")?.content?.trim();
-  if (!CLIENT_ID) {
-    window.lianaCloud = { available: () => false };
-    return;
-  }
+  // Without a client ID, only the backup file to any drive is offered.
+  const GOOGLE = !!CLIENT_ID;
 
   const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
   const REVOKE_URL = "https://oauth2.googleapis.com/revoke";
@@ -47,7 +58,11 @@
     saveSettings(s);
     render();
   };
-  const connected = () => !!settings().refreshToken;
+  const connected = () => GOOGLE && !!settings().refreshToken;
+
+  // Latest backup of each wallet opened in this session, to back up on demand:
+  // { name, network, json, hash } by wallet ID.
+  const lastBackups = new Map();
 
   // --- Small helpers. ---
 
@@ -97,9 +112,10 @@
       };
     });
   }
-  const storedKey = () => keyStore("readonly", (s) => s.get("backup"));
-  const storeKey = (key) => keyStore("readwrite", (s) => s.put(key, "backup"));
-  const forgetKey = () => keyStore("readwrite", (s) => s.delete("backup"));
+  // "backup": Google Drive's key, "file-backup": the backup file's.
+  const storedKey = (name = "backup") => keyStore("readonly", (s) => s.get(name));
+  const storeKey = (key, name = "backup") => keyStore("readwrite", (s) => s.put(key, name));
+  const forgetKey = (name = "backup") => keyStore("readwrite", (s) => s.delete(name));
 
   async function encrypt(text) {
     const s = settings();
@@ -107,6 +123,10 @@
     if (!key || !s.salt) {
       throw new Error("Set the backup passphrase: tap here, then Change encryption.");
     }
+    return encryptWith(text, key, s.salt);
+  }
+
+  async function encryptWith(text, key, salt) {
     const iv = random(12);
     const data = await crypto.subtle.encrypt(
       { name: "AES-GCM", iv },
@@ -116,7 +136,7 @@
     return JSON.stringify({
       format: ENVELOPE,
       version: 1,
-      kdf: { name: "PBKDF2", hash: "SHA-256", iterations: KDF_ITERATIONS, salt: s.salt },
+      kdf: { name: "PBKDF2", hash: "SHA-256", iterations: KDF_ITERATIONS, salt },
       cipher: { name: "AES-GCM", iv: b64(iv) },
       data: b64(data),
     });
@@ -453,18 +473,22 @@
   function render() {
     const dot = button.querySelector(".lc-dot");
     const label = button.querySelector(".lc-label");
-    if (!connected()) {
-      label.textContent = "Back up to Google Drive";
-      dot.style.background = "#777";
-    } else if (status.error) {
-      label.textContent = "Drive backup: problem";
-      dot.style.background = "#ff6b6b";
-    } else if (status.busy || pending.size) {
-      label.textContent = "Drive backup: saving…";
-      dot.style.background = "#ffb36b";
+    const show = (text, color) => {
+      label.textContent = text;
+      dot.style.background = color;
+    };
+    const google = connected();
+    const file = fileOn();
+    if (!google && !file) {
+      show(GOOGLE ? "Back up your wallet" : "Back up to iCloud or Proton Drive", "#777");
+    } else if (google && status.error) {
+      show("Drive backup: problem", "#ff6b6b");
+    } else if (file && fileNeedsSave().length) {
+      show("Backup: save a new copy", "#ffb36b");
+    } else if (google && (status.busy || pending.size)) {
+      show("Drive backup: saving…", "#ffb36b");
     } else {
-      label.textContent = "Drive backup: on";
-      dot.style.background = "#00ff66";
+      show(google ? "Drive backup: on" : "Backup: saved", "#00ff66");
     }
   }
 
@@ -541,6 +565,30 @@
   }
 
   function openSettings() {
+    if (fileOn()) return openFileSettings();
+    if (connected()) return openGoogleSettings();
+    if (!GOOGLE) return openFileSetup();
+    // Nothing set up yet: let the user choose.
+    const google = el("button", { className: "lc-primary", textContent: "Google Drive" });
+    google.addEventListener("click", () => openGoogleSettings());
+    const file = el("button", { textContent: "iCloud, Proton Drive or another drive" });
+    file.addEventListener("click", () => openFileSetup());
+    openDialog(
+      el("h2", { textContent: "Back up your wallet" }),
+      el("p", {
+        textContent:
+          "Keep a copy of your wallet (its descriptor, labels and settings, not your private keys) where you can find it if this browser loses it.",
+      }),
+      el("p", { textContent: "Google Drive: automatic, each time the wallet changes." }),
+      el("p", {
+        textContent:
+          "iCloud, Proton Drive or another drive: you save the backup file there, and Liana reminds you when the wallet changed and a new copy is needed.",
+      }),
+      el("div", { className: "lc-row" }, google, file, cancelButton()),
+    );
+  }
+
+  function openGoogleSettings() {
     if (!connected()) {
       const enc = passphraseFields();
       const err = el("p", { className: "lc-err" });
@@ -607,6 +655,8 @@
       await disconnect();
       closeDialog();
     });
+    const other = el("button", { className: "lc-plain", textContent: "Also save to iCloud or Proton Drive" });
+    other.addEventListener("click", () => (fileOn() ? openFileSettings() : openFileSetup()));
     openDialog(
       el("h2", { textContent: "Google Drive backup" }),
       el("p", {
@@ -624,7 +674,7 @@
           )
         : el("p", { textContent: "Open a wallet to back it up." }),
       err,
-      el("div", { className: "lc-row" }, now, change, off, cancelButton("Close")),
+      el("div", { className: "lc-row" }, now, change, off, other, cancelButton("Close")),
     );
   }
 
@@ -663,7 +713,7 @@
   }
 
   // Ask the user for a backup in their Drive. Resolves to { name, bytes } or null.
-  function pick() {
+  function pickGoogle() {
     return new Promise((resolve) => {
       let settled = false;
       const finish = (v) => {
@@ -775,20 +825,368 @@
     });
   }
 
-  // Latest backup of each wallet opened in this session, to back up on demand.
-  const lastBackups = new Map();
+  // --- Backup file saved to any drive: iCloud Drive, Proton Drive... ---
+
+  // { on, encrypt, salt, saved: { [walletId]: { name, network, at, hash } } }
+  const FILE_SETTINGS = "liana-filebackup";
+  const FILE_KEY = "file-backup";
+  const fileSettings = () => JSON.parse(localStorage.getItem(FILE_SETTINGS) || "{}");
+  const updateFile = (f) => {
+    const s = fileSettings();
+    f(s);
+    localStorage.setItem(FILE_SETTINGS, JSON.stringify(s));
+    prepareFiles();
+    render();
+  };
+  const fileOn = () => !!fileSettings().on;
+
+  // What a backup holds, without its date: two backups with the same hash are the same.
+  async function backupHash(json) {
+    let text = json;
+    try {
+      const b = JSON.parse(json);
+      delete b.date;
+      text = JSON.stringify(b);
+    } catch {}
+    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return b64(hash);
+  }
+
+  // Wallets whose latest backup isn't the one last saved.
+  const fileNeedsSave = () => {
+    const saved = fileSettings().saved || {};
+    return [...lastBackups].filter(([id, b]) => b.hash && saved[id]?.hash !== b.hash);
+  };
+
+  // Share sheets refuse some file types (Chrome on Android takes no .json): those get the
+  // backup as a .txt file, which Liana imports all the same.
+  const shareable = (file) => {
+    try {
+      return !!navigator.canShare?.({ files: [file] });
+    } catch {
+      return false;
+    }
+  };
+
+  // The files to save, made ahead: browsers only open the share sheet or save dialog right in the
+  // tap, so encrypting can't happen in between. { [walletId]: { file, hash } }
+  let prepared = new Map();
+  let preparing = Promise.resolve();
+  function prepareFiles() {
+    preparing = (async () => {
+      const s = fileSettings();
+      const key = s.encrypt ? await storedKey(FILE_KEY).catch(() => null) : null;
+      const next = new Map();
+      for (const [id, b] of lastBackups) {
+        if (!b.hash) continue;
+        if (s.encrypt && (!key || !s.salt)) continue;
+        const content = s.encrypt ? await encryptWith(b.json, key, s.salt) : b.json;
+        const safe = b.name.replace(/[\\/:*?"<>|]/g, "_");
+        const base = `Liana - ${safe} (${b.network})${s.encrypt ? ".encrypted" : ""}`;
+        let file = new File([content], `${base}.json`, { type: "application/json" });
+        if (navigator.canShare && !shareable(file)) {
+          const txt = new File([content], `${base}.txt`, { type: "text/plain" });
+          if (shareable(txt)) file = txt;
+        }
+        next.set(id, { id, file, hash: b.hash, name: b.name, network: b.network });
+      }
+      prepared = next;
+    })().catch((e) => console.warn("Backup file:", e));
+    return preparing;
+  }
+
+  // Phones and tablets: the share sheet ("Save to Files", then iCloud Drive or Proton Drive; or
+  // the Proton Drive app). Computers: the save dialog, to the iCloud Drive or Proton Drive folder,
+  // or a download where there's no save dialog. Must be called from a tap or click.
+  // Resolves to true when saved, false when the user cancelled.
+  async function saveFiles(entries) {
+    const files = entries.map((e) => e.file);
+    const touch = navigator.maxTouchPoints > 0;
+    if (touch && files.every(shareable) && navigator.canShare({ files })) {
+      try {
+        await navigator.share({ files, title: "Liana wallet backup" });
+        return true;
+      } catch (e) {
+        if (e.name === "AbortError") return false;
+        throw e;
+      }
+    }
+    if (window.showSaveFilePicker) {
+      for (const file of files) {
+        let handle;
+        try {
+          handle = await window.showSaveFilePicker({
+            suggestedName: file.name,
+            types: [{ description: "Liana backup", accept: { [file.type]: [file.name.slice(file.name.lastIndexOf("."))] } }],
+          });
+        } catch (e) {
+          if (e.name === "AbortError") return false;
+          throw e;
+        }
+        const w = await handle.createWritable();
+        await w.write(file);
+        await w.close();
+      }
+      return true;
+    }
+    for (const file of files) {
+      const a = el("a", { href: URL.createObjectURL(file), download: file.name });
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    }
+    return true;
+  }
+
+  async function applyFileEncryption(choice) {
+    if (choice) await storeKey(choice.key, FILE_KEY);
+    else await forgetKey(FILE_KEY).catch(() => {});
+    updateFile((s) => {
+      s.encrypt = !!choice;
+      if (choice) s.salt = choice.salt;
+      else delete s.salt;
+      // Saved copies were made with the earlier choice.
+      s.saved = {};
+    });
+    await preparing;
+  }
+
+  const howTo = () =>
+    el("p", {
+      textContent:
+        navigator.maxTouchPoints > 0
+          ? 'On iPhone, choose "Save to Files", then iCloud Drive or Proton Drive. On Android, choose Proton Drive or another drive app.'
+          : "Save it in your iCloud Drive or Proton Drive folder, or anywhere you keep safe.",
+    });
+
+  function openFileSetup() {
+    const enc = passphraseFields(true);
+    const err = el("p", { className: "lc-err" });
+    const go = el("button", { className: "lc-primary", textContent: "Continue" });
+    go.addEventListener("click", async () => {
+      err.textContent = "";
+      go.disabled = true;
+      try {
+        const choice = await enc.read();
+        updateFile((s) => (s.on = true));
+        await applyFileEncryption(choice);
+        openFileSettings();
+      } catch (e) {
+        err.textContent = e.message;
+        go.disabled = false;
+      }
+    });
+    openDialog(
+      el("h2", { textContent: "Back up to iCloud or Proton Drive" }),
+      el("p", {
+        textContent:
+          "Liana makes a backup file of your wallet: its descriptor, labels and settings. It does not hold your private keys, which stay on your signing devices. You save it to iCloud Drive, Proton Drive or any other drive, and Liana tells you when the wallet changed and a new copy is needed.",
+      }),
+      el("p", {
+        textContent:
+          "Without encryption, anyone who can read the file can see your wallet's addresses and balances, but can't spend.",
+      }),
+      enc.node,
+      err,
+      el("div", { className: "lc-row" }, go, cancelButton()),
+    );
+  }
+
+  function openFileSettings() {
+    const s = fileSettings();
+    const err = el("p", { className: "lc-err" });
+    const todo = fileNeedsSave();
+    const ready = [...prepared.values()];
+    const save = el("button", {
+      className: "lc-primary",
+      textContent: todo.length ? "Save the backup" : "Save a copy",
+      disabled: !ready.length,
+    });
+    save.addEventListener("click", () => {
+      err.textContent = "";
+      // No await before saveFiles: the share sheet needs the tap.
+      saveFiles(ready).then(
+        (saved) => {
+          if (!saved) return;
+          updateFile((s) => {
+            s.saved = s.saved || {};
+            for (const r of ready) {
+              s.saved[r.id] = { name: r.name, network: r.network, hash: r.hash, at: Date.now() };
+            }
+          });
+          closeDialog();
+        },
+        (e) => (err.textContent = e.message),
+      );
+    });
+    const change = el("button", { className: "lc-plain", textContent: "Change encryption" });
+    change.addEventListener("click", () => openFileEncryption());
+    const off = el("button", { className: "lc-plain", textContent: "Turn off" });
+    off.addEventListener("click", async () => {
+      await forgetKey(FILE_KEY).catch(() => {});
+      localStorage.removeItem(FILE_SETTINGS);
+      prepareFiles();
+      render();
+      closeDialog();
+    });
+    const google = GOOGLE
+      ? el("button", { className: "lc-plain", textContent: connected() ? "Google Drive backup" : "Also back up to Google Drive" })
+      : null;
+    google?.addEventListener("click", () => openGoogleSettings());
+    const saved = Object.values(s.saved || {});
+    openDialog(
+      el("h2", { textContent: "Backup to iCloud or Proton Drive" }),
+      !lastBackups.size
+        ? el("p", { textContent: "Open a wallet to back it up." })
+        : todo.length
+          ? el("p", {
+              className: "lc-warn",
+              textContent: `The wallet changed since the last saved backup: save a new copy${s.encrypt ? " (encrypted with your passphrase)" : ""}.`,
+            })
+          : el("p", { textContent: `Your backup is up to date${s.encrypt ? ", encrypted with your passphrase" : ""}.` }),
+      howTo(),
+      ...saved.map((w) =>
+        el("p", { textContent: `${w.name} (${w.network}): saved ${new Date(w.at).toLocaleString()}` }),
+      ),
+      err,
+      el("div", { className: "lc-row" }, save, change, off, google, cancelButton("Close")),
+    );
+  }
+
+  function openFileEncryption() {
+    const enc = passphraseFields(!!fileSettings().encrypt);
+    const err = el("p", { className: "lc-err" });
+    const save = el("button", { className: "lc-primary", textContent: "Save" });
+    save.addEventListener("click", async () => {
+      try {
+        save.disabled = true;
+        await applyFileEncryption(await enc.read());
+        openFileSettings();
+      } catch (e) {
+        err.textContent = e.message;
+        save.disabled = false;
+      }
+    });
+    openDialog(
+      el("h2", { textContent: "Backup encryption" }),
+      el("p", { textContent: "Applies to the next copies you save. Earlier copies stay as they were." }),
+      enc.node,
+      err,
+      el("div", { className: "lc-row" }, save, cancelButton()),
+    );
+  }
+
+  // Ask for a backup file (from iCloud Drive, Proton Drive, anywhere the file picker reaches),
+  // decrypting it if needed. Resolves to { name, bytes } or null.
+  function pickFile() {
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (v) => {
+        if (settled) return;
+        settled = true;
+        closeDialog();
+        resolve(v);
+      };
+      const err = el("p", { className: "lc-err" });
+      const input = el("input", { type: "file", hidden: true });
+      const choose = el("button", { className: "lc-primary", textContent: "Choose the backup file" });
+      choose.addEventListener("click", () => input.click());
+      input.addEventListener("change", async () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        err.textContent = "";
+        try {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          const env = envelope(bytes);
+          if (!env) {
+            // This device's next copies are saved like the restored one: not encrypted.
+            updateFile((s) => (s.on = true));
+            await applyFileEncryption(null);
+            return finish({ name: file.name, bytes });
+          }
+          askPassphrase(file.name, env);
+        } catch (e) {
+          err.textContent = e.message;
+        }
+      });
+
+      const askPassphrase = (name, env) => {
+        const pass = el("input", { type: "password", placeholder: "Passphrase", autocomplete: "current-password" });
+        const perr = el("p", { className: "lc-err" });
+        const ok = el("button", { className: "lc-primary", textContent: "Decrypt" });
+        const run = async () => {
+          ok.disabled = true;
+          let bytes;
+          try {
+            bytes = await decrypt(env, pass.value);
+          } catch {
+            perr.textContent = "Wrong passphrase.";
+            ok.disabled = false;
+            return;
+          }
+          // Keep this device's next copies encrypted with the same passphrase.
+          const salt = random(16);
+          updateFile((s) => (s.on = true));
+          await applyFileEncryption({ salt: b64(salt), key: await deriveKey(pass.value, salt) });
+          finish({ name: name.replace(".encrypted", "").replace(/\.txt$/, ".json"), bytes });
+        };
+        ok.addEventListener("click", run);
+        pass.addEventListener("keydown", (e) => e.key === "Enter" && run());
+        openDialog(
+          el("h2", { textContent: "Encrypted backup" }),
+          el("p", { textContent: `Enter the passphrase of "${name}".` }),
+          pass,
+          perr,
+          el("div", { className: "lc-row" }, ok, cancelButton("Cancel", () => finish(null))),
+        );
+        pass.focus();
+      };
+
+      openDialog(
+        el("h2", { textContent: "Restore from iCloud, Proton Drive or a file" }),
+        el("p", {
+          textContent:
+            navigator.maxTouchPoints > 0
+              ? "Choose the backup you saved from Liana. On iPhone, tap Browse to see iCloud Drive and Proton Drive."
+              : "Choose the backup you saved from Liana, in your iCloud Drive or Proton Drive folder or anywhere else.",
+        }),
+        el("p", { textContent: "Encrypted backups ask for their passphrase." }),
+        input,
+        err,
+        el("div", { className: "lc-row" }, choose, cancelButton("Cancel", () => finish(null))),
+      );
+    });
+  }
 
   window.lianaCloud = {
     available: () => true,
     backupChanged(walletId, name, network, json) {
-      const b = { name: name.replace(/[\u2066-\u2069]/g, ""), network, json };
+      const b = { name: name.replace(/[⁦-⁩]/g, ""), network, json };
       lastBackups.set(walletId, b);
+      backupHash(json).then((hash) => {
+        if (lastBackups.get(walletId) !== b) return;
+        b.hash = hash;
+        prepareFiles();
+        render();
+      });
       if (!connected()) return;
       pending.set(walletId, b);
       render();
       sync();
     },
-    pick,
+    // Where backups can be restored from, for Liana's wallet import screen.
+    restoreSources: () => [
+      ...(GOOGLE
+        ? [{ id: "gdrive", title: "Restore from Google Drive", subtitle: "Backups synced from Liana in the browser" }]
+        : []),
+      {
+        id: "file",
+        title: "Restore from iCloud, Proton Drive or a file",
+        subtitle: "A backup saved from Liana in the browser, encrypted or not",
+      },
+    ],
+    pick: (source) => (source === "gdrive" ? pickGoogle() : pickFile()),
   };
 
   // Coming back from a full-page sign-in (where popups aren't available).

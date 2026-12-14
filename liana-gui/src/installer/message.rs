@@ -73,9 +73,10 @@ pub enum Message {
     ExportXpub(String),
     ImportExport(ImportExportMessage),
     ImportBackup,
-    /// Browser build: like `ImportBackup`, from the cloud drive instead of a local file.
+    /// Browser build: like `ImportBackup`, through the page's backup bridge (a cloud drive, or a
+    /// backup file saved to any drive, possibly encrypted). Holds the source's id.
     #[cfg(target_arch = "wasm32")]
-    ImportBackupFromCloud,
+    ImportBackupFromCloud(String),
     WalletFromBackup((HashMap<Fingerprint, settings::KeySetting>, Backup)),
     WalletAliasEdited(String),
     LanguageEdited(SupportedLocale),
