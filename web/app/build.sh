@@ -18,8 +18,9 @@ done
 # LIANA_NETWORK: the network of the node the app is deployed with (default: signet).
 # LIANA_GOOGLE_CLIENT_ID: OAuth client ID for wallet backups to Google Drive (default: none, no
 # Google Drive backup). The server must also answer gdrive/token and gdrive/refresh (web/README.md).
-# LIANA_ICLOUD_BACKUP: iCloud Drive backup through the share sheet: empty (default) for iPhones
-# and iPads, "on" for every browser, "off" for none.
+# LIANA_ICLOUD_BACKUP: backup file saved to iCloud Drive or Proton Drive (share sheet, save
+# dialog or download): empty (default) or "on" for every browser, "ios" for iPhones and iPads
+# only, "off" for none.
 sed -e "s/name=\"liana-network\" content=\"[a-z0-9]*\"/name=\"liana-network\" content=\"${LIANA_NETWORK:-signet}\"/" \
   -e "s/name=\"liana-google-client-id\" content=\"[^\"]*\"/name=\"liana-google-client-id\" content=\"${LIANA_GOOGLE_CLIENT_ID:-}\"/" \
   -e "s/name=\"liana-icloud-backup\" content=\"[a-z]*\"/name=\"liana-icloud-backup\" content=\"${LIANA_ICLOUD_BACKUP:-}\"/" \

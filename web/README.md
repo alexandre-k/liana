@@ -82,11 +82,13 @@ own crypto). A "Back up to Google Drive" button at the top right sets it up. To 
 wallet import screen has a separate "Restore from Google Drive" entry next to its own "Import a
 backup": it lists the backups, asks for the passphrase if needed, and then runs Liana's own import.
 
-iCloud Drive has no web API, so on iPhones and iPads the same file is saved with the share sheet
-("Save to Files", then iCloud Drive), on the friend's tap: the backup button reminds them when a
-wallet changed since the last save, and the restore entry opens the file picker. No setup is
-needed; `LIANA_ICLOUD_BACKUP` in `build.sh` turns it on for every browser (`on`) or off (`off`).
-Details in `BACKUP.md`.
+iCloud Drive and Proton Drive have no web API, so there the same file is saved on the friend's
+tap: with the share sheet on phones and tablets (iPhone: "Save to Files", then iCloud Drive or
+Proton Drive; Android: the Proton Drive app, as a `.txt` since Chrome on Android shares no `.json`),
+with the save dialog on Chrome and Edge on computers (to the iCloud Drive or Proton Drive folder),
+or as a download. The backup button reminds them when a wallet changed since the last save, and
+the restore entry opens the file picker. No setup is needed; `LIANA_ICLOUD_BACKUP` in `build.sh`
+limits it to iPhones and iPads (`ios`) or turns it off (`off`). Details in `BACKUP.md`.
 
 - `liana-gui/src/app/cloud_backup.rs` makes the backup at most once a minute while a wallet is
   open, and hands it to the page only when it changed.
