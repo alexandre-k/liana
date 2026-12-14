@@ -1,4 +1,4 @@
-// Test of web/app/static/cloud.js in jsdom: the backup file (iCloud Drive, Proton Drive...) (share sheet save, change
+// Test of web/app/static/cloud.js in jsdom: the iCloud Drive backup (share sheet save, change
 // reminder, restore with and without a passphrase) and which drives are offered.
 // Needs: npm install jsdom fake-indexeddb. Run: node web/scripts/test-cloud.mjs web/app/static/cloud.js
 import { JSDOM } from "jsdom";
@@ -53,41 +53,41 @@ const backup = (date, labels = {}) => JSON.stringify({ name: "Vault", accounts: 
   const { w, doc, shared } = page({});
   const c = w.lianaCloud;
   assert.equal(c.available(), true);
-  assert.equal(c.restoreLabel(), "Restore from a backup file");
+  assert.equal(c.restoreLabel(), "Restore from iCloud Drive");
   c.backupChanged("abc123-1700000000", "⁨Vault⁩", "signet", backup(1));
   await sleep(50);
-  assert.equal(label(doc), "Save backup");
+  assert.equal(label(doc), "Back up to iCloud");
   doc.querySelector(".lc-btn").click();
-  assert.match(dialogText(doc), /Save a backup file/);
+  assert.match(dialogText(doc), /Back up to iCloud Drive/);
   const [p1, p2] = doc.querySelectorAll(".lc-box input[type=password]");
   p1.value = p2.value = "correct horse battery";
   btn(doc, "Continue").click();
-  await until(() => btn(doc, "Save backup file") && !btn(doc, "Save backup file").disabled, "save button");
-  btn(doc, "Save backup file").click();
+  await until(() => btn(doc, "Save to Files") && !btn(doc, "Save to Files").disabled, "save button");
+  btn(doc, "Save to Files").click();
   await until(() => shared.length === 1 && !doc.querySelector(".lc-box"), "shared");
   assert.equal(shared[0].name, "Liana - Vault (signet).encrypted.json");
   const env = JSON.parse(new TextDecoder().decode(await shared[0].arrayBuffer()));
   assert.equal(env.format, "liana-web-encrypted-backup");
   assert.ok(!(new TextDecoder().decode(await shared[0].arrayBuffer())).includes("wsh("), "descriptor not in clear");
-  assert.equal(label(doc), "Backup file: saved");
+  assert.equal(label(doc), "iCloud backup: saved");
   console.log("ok: encrypted save through the share sheet");
 
   // Same content, new date (next session): nothing to save.
   c.backupChanged("abc123-1700000000", "Vault", "signet", backup(2));
   await sleep(50);
-  assert.equal(label(doc), "Backup file: saved");
+  assert.equal(label(doc), "iCloud backup: saved");
   // A label changed: save needed.
   c.backupChanged("abc123-1700000000", "Vault", "signet", backup(3, { a: "rent" }));
   await sleep(50);
-  assert.equal(label(doc), "Backup file: save needed");
+  assert.equal(label(doc), "iCloud backup: save needed");
   doc.querySelector(".lc-btn").click();
   assert.match(dialogText(doc), /Vault changed since the last save/);
-  btn(doc, "Save backup file").click();
-  await until(() => btn(doc, "Save backup file") && !btn(doc, "Save backup file").disabled, "save again");
-  btn(doc, "Save backup file").click();
+  btn(doc, "Save to Files").click();
+  await until(() => btn(doc, "Save to Files") && !btn(doc, "Save to Files").disabled, "save again");
+  btn(doc, "Save to Files").click();
   await until(() => shared.length === 2, "second share");
   await sleep(20);
-  assert.equal(label(doc), "Backup file: saved");
+  assert.equal(label(doc), "iCloud backup: saved");
   console.log("ok: change detection and reminder");
 
   // Cancelled share sheet: not marked saved.
@@ -95,18 +95,18 @@ const backup = (date, labels = {}) => JSON.stringify({ name: "Vault", accounts: 
   c.backupChanged("abc123-1700000000", "Vault", "signet", backup(4, { a: "rent", b: "food" }));
   await sleep(50);
   doc.querySelector(".lc-btn").click();
-  btn(doc, "Save backup file").click();
-  await until(() => btn(doc, "Save backup file") && !btn(doc, "Save backup file").disabled, "save 3");
-  btn(doc, "Save backup file").click();
+  btn(doc, "Save to Files").click();
+  await until(() => btn(doc, "Save to Files") && !btn(doc, "Save to Files").disabled, "save 3");
+  btn(doc, "Save to Files").click();
   await sleep(50);
   assert.ok(doc.querySelector(".lc-box"), "dialog stays open");
-  assert.equal(label(doc), "Backup file: save needed");
+  assert.equal(label(doc), "iCloud backup: save needed");
   btn(doc, "Cancel").click();
   console.log("ok: cancelled share sheet keeps the reminder");
 
   // Restore the saved file.
   const picked = c.pick();
-  assert.match(dialogText(doc), /Restore from a backup file/);
+  assert.match(dialogText(doc), /Restore from iCloud Drive/);
   const input = doc.querySelector(".lc-box input[type=file]");
   Object.defineProperty(input, "files", { value: [shared[1]], configurable: true });
   input.dispatchEvent(new w.Event("change"));
@@ -138,7 +138,7 @@ const backup = (date, labels = {}) => JSON.stringify({ name: "Vault", accounts: 
   btn(doc, "Download").click();
   assert.deepEqual(downloads, ["Liana - Spending (bitcoin).json"]);
   await sleep(20);
-  assert.equal(label(doc), "Backup file: saved");
+  assert.equal(label(doc), "iCloud backup: saved");
   const picked = w.lianaCloud.pick();
   const input = doc.querySelector(".lc-box input[type=file]");
   const f = new w.File([backup(1)], "Liana - Spending (bitcoin).json");
@@ -152,13 +152,13 @@ const backup = (date, labels = {}) => JSON.stringify({ name: "Vault", accounts: 
 // 4. Both drives.
 {
   const { w, doc } = page({ clientId: "123.apps.googleusercontent.com" });
-  assert.equal(w.lianaCloud.restoreLabel(), "Restore from Google Drive or a backup file");
+  assert.equal(w.lianaCloud.restoreLabel(), "Restore from Google Drive or iCloud");
   assert.equal(label(doc), "Back up wallets");
   doc.querySelector(".lc-btn").click();
   assert.match(dialogText(doc), /Google Drive/);
-  assert.match(dialogText(doc), /Backup file/);
-  [...doc.querySelectorAll(".lc-list button")].find((b) => b.textContent.startsWith("Backup file")).click();
-  assert.match(dialogText(doc), /Save a backup file/);
+  assert.match(dialogText(doc), /iCloud Drive/);
+  [...doc.querySelectorAll(".lc-list button")].find((b) => b.textContent.startsWith("iCloud")).click();
+  assert.match(dialogText(doc), /Back up to iCloud Drive/);
   btn(doc, "Cancel").click();
   const picked = w.lianaCloud.pick();
   assert.match(dialogText(doc), /Restore a wallet/);
