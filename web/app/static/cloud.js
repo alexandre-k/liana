@@ -18,8 +18,8 @@
 //
 // Configuration, in index.html: <meta name="liana-google-client-id" content="..."> for Google
 // Drive (without it, no Google Drive backup); <meta name="liana-icloud-backup" content="...">
-// for iCloud Drive: empty for iPhones and iPads only, "on" for every browser (where the share
-// sheet can't take files, the backup is downloaded instead), "off" for none. With neither drive,
+// for the backup file through the share sheet (iCloud Drive, Proton Drive...): on unless "off";
+// where the share sheet can't take files, the backup is downloaded instead. With neither drive,
 // there's no cloud backup and Liana's screens don't offer it.
 (() => {
   const CLIENT_ID = document.querySelector("meta[name=liana-google-client-id]")?.content?.trim();
@@ -432,6 +432,7 @@
   const ICLOUD_KEY = "backup-icloud";
   const ICLOUD_FOLDER = "Liana backups";
 
+  // eslint-disable-next-line no-unused-vars
   const isIPhoneOrIPad =
     /iPhone|iPad|iPod/.test(navigator.userAgent) ||
     // iPads ask for desktop sites, as a Mac with a touch screen.
@@ -444,11 +445,9 @@
     }
   };
   const ICLOUD_MODE = document.querySelector("meta[name=liana-icloud-backup]")?.content?.trim();
-  const ICLOUD =
-    ICLOUD_MODE === "on" ||
-    (ICLOUD_MODE !== "off" &&
-      isIPhoneOrIPad &&
-      shareable([new File(["{}"], "probe.json", { type: "application/json" })]));
+  // On by default in every browser: the share sheet where it takes files (iCloud Drive through
+  // Save to Files, Proton Drive...), a download elsewhere.
+  const ICLOUD = ICLOUD_MODE !== "off";
 
   // { enabled, encrypt, salt, saved: { [walletKey]: { name, network, at, digest } }, restored: [digest] }
   const icloudSettings = () => JSON.parse(localStorage.getItem(ICLOUD_SETTINGS) || "{}");
@@ -568,13 +567,13 @@
         }
       });
       openDialog(
-        el("h2", { textContent: "Back up to iCloud Drive" }),
+        el("h2", { textContent: "Save a backup file" }),
         el("p", {
           textContent:
-            "Liana saves a backup file of your open wallets to iCloud Drive. It holds what's needed to restore a wallet: its descriptor, labels and settings. It does not hold your private keys, which stay on your signing devices.",
+            "Liana saves a backup file of your open wallets where you choose: iCloud Drive, Proton Drive or another app. It holds what's needed to restore a wallet: its descriptor, labels and settings. It does not hold your private keys, which stay on your signing devices.",
         }),
         el("p", {
-          textContent: `iPhone doesn't let web apps write to iCloud by themselves, so you save each backup with the share sheet: tap Save to Files, then iCloud Drive, ideally in a "${ICLOUD_FOLDER}" folder. When a wallet changes, the backup button reminds you to save it again.`,
+          textContent: `Web apps can't write to iCloud Drive or Proton Drive by themselves, so you save each backup with the share sheet: tap Save to Files (then iCloud Drive) or Proton Drive, ideally in a "${ICLOUD_FOLDER}" folder. Where the share sheet can't take files, the backup is downloaded instead. When a wallet changes, the backup button reminds you to save it again.`,
         }),
         el("p", {
           textContent:
@@ -589,7 +588,7 @@
 
     const saved = Object.values(s.saved || {});
     const toSave = icloudToSave();
-    const now = el("button", { className: "lc-primary", textContent: "Save to Files" });
+    const now = el("button", { className: "lc-primary", textContent: "Save backup file" });
     now.disabled = !icloudLatest.size;
     now.addEventListener("click", () => openICloudSave());
     const change = el("button", { className: "lc-plain", textContent: "Change encryption" });
@@ -602,10 +601,10 @@
       closeDialog();
     });
     openDialog(
-      el("h2", { textContent: "iCloud Drive backup" }),
+      el("h2", { textContent: "Backup file" }),
       el("p", {
         textContent: toSave.length
-          ? `${toSave.map(([, b]) => b.name).join(", ")} changed since the last save. Save again to keep the backup in iCloud Drive up to date.`
+          ? `${toSave.map(([, b]) => b.name).join(", ")} changed since the last save. Save again to keep your backup file up to date.`
           : icloudLatest.size
             ? "The backups saved from this device are up to date."
             : "Open a wallet to back it up.",
@@ -614,7 +613,7 @@
         el("p", { textContent: `${w.name} (${w.network}): saved ${new Date(w.at).toLocaleString()}` }),
       ),
       el("p", {
-        textContent: `Backups are saved${s.encrypt ? ", encrypted with your passphrase," : ""} where you choose in Files. To restore, Liana's wallet import screen opens Files.`,
+        textContent: `Backups are saved${s.encrypt ? ", encrypted with your passphrase," : ""} where you chose. To restore, Liana's wallet import screen opens the file picker, which shows iCloud Drive and Proton Drive.`,
       }),
       el("div", { className: "lc-row" }, now, change, off, cancelButton("Close")),
     );
@@ -627,10 +626,10 @@
     const go = el("button", { className: "lc-primary", textContent: "Preparing…", disabled: true });
     const download = el("button", { className: "lc-plain", textContent: "Download instead", hidden: true });
     openDialog(
-      el("h2", { textContent: "Save to iCloud Drive" }),
+      el("h2", { textContent: "Save a backup file" }),
       el("p", {
         textContent: wallets.length
-          ? `In the share sheet, tap Save to Files, then pick iCloud Drive and a folder such as "${ICLOUD_FOLDER}". If a backup is already there, replace it.`
+          ? `In the share sheet, tap Save to Files (then iCloud Drive and a folder such as "${ICLOUD_FOLDER}") or Proton Drive. If a backup is already there, replace it. Without a share sheet, the file is downloaded.`
           : "Open a wallet to back it up.",
       }),
       err,
@@ -646,7 +645,7 @@
     }
     const files = prepared.map((p) => p.file);
     const canShare = shareable(files);
-    go.textContent = canShare ? "Save to Files" : "Download";
+    go.textContent = canShare ? "Save backup file" : "Download";
     go.disabled = false;
     go.addEventListener("click", () => {
       err.textContent = "";
@@ -664,7 +663,7 @@
         },
         (e) => {
           if (e.name === "AbortError") return; // Closed without saving.
-          err.textContent = `The share sheet didn't open (${e.message}). You can download the file and move it to iCloud Drive in Files.`;
+          err.textContent = `The share sheet didn't open (${e.message}). You can download the file and move it to your drive.`;
           download.hidden = false;
         },
       );
@@ -694,7 +693,7 @@
     });
     openDialog(
       el("h2", { textContent: "Backup encryption" }),
-      el("p", { textContent: "Applies to the next saves. Files already in iCloud Drive stay as they were." }),
+      el("p", { textContent: "Applies to the next saves. Files already saved stay as they were." }),
       enc.node,
       err,
       el("div", { className: "lc-row" }, save, cancelButton()),
@@ -769,9 +768,9 @@
       const choose = el("button", { className: "lc-primary", textContent: "Choose the backup file" });
       choose.addEventListener("click", () => input.click());
       openDialog(
-        el("h2", { textContent: "Restore from iCloud Drive" }),
+        el("h2", { textContent: "Restore from a backup file" }),
         el("p", {
-          textContent: `Choose the backup file you saved to iCloud Drive, for example in the "${ICLOUD_FOLDER}" folder. Its name starts with "Liana - ".`,
+          textContent: `Choose the backup file you saved (to iCloud Drive, Proton Drive...), for example in the "${ICLOUD_FOLDER}" folder. Its name starts with "Liana - ".`,
         }),
         input,
         err,
@@ -837,7 +836,7 @@
         "div",
         { className: "lc-list" },
         row("Google Drive", driveState(), () => openSettings()),
-        row("iCloud Drive", icloudState(), () => openICloud()),
+        row("Backup file (iCloud, Proton Drive...)", icloudState(), () => openICloud()),
       ),
       el("div", { className: "lc-row" }, cancelButton("Close")),
     );
@@ -864,9 +863,9 @@
   }
 
   function icloudState() {
-    if (!icloudSettings().enabled) return { rank: 0, label: "Back up to iCloud", color: GREY };
-    if (icloudToSave().length) return { rank: 3, label: "iCloud backup: save needed", color: AMBER };
-    return { rank: 1, label: "iCloud backup: saved", color: GREEN };
+    if (!icloudSettings().enabled) return { rank: 0, label: "Save backup", color: GREY };
+    if (icloudToSave().length) return { rank: 3, label: "Backup file: save needed", color: AMBER };
+    return { rank: 1, label: "Backup file: saved", color: GREEN };
   }
 
   function render() {
@@ -1234,10 +1233,10 @@
     // Title of the restore entry of Liana's wallet import screen.
     restoreLabel: () =>
       CLIENT_ID && ICLOUD
-        ? "Restore from Google Drive or iCloud"
+        ? "Restore from Google Drive or a backup file"
         : CLIENT_ID
           ? "Restore from Google Drive"
-          : "Restore from iCloud Drive",
+          : "Restore from a backup file",
   };
 
   // Coming back from a full-page sign-in (where popups aren't available).

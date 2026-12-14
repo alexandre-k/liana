@@ -82,10 +82,12 @@ own crypto). A "Back up to Google Drive" button at the top right sets it up. To 
 wallet import screen has a separate "Restore from Google Drive" entry next to its own "Import a
 backup": it lists the backups, asks for the passphrase if needed, and then runs Liana's own import.
 
-iCloud Drive has no web API, so on iPhones and iPads the same file is saved with the share sheet
-("Save to Files", then iCloud Drive), on the friend's tap: the backup button reminds them when a
-wallet changed since the last save, and the restore entry opens the file picker. No setup is
-needed; `LIANA_ICLOUD_BACKUP` in `build.sh` turns it on for every browser (`on`) or off (`off`).
+iCloud Drive and Proton Drive have no web API a site can use, so a "Save backup" button saves the
+same file through the share sheet, on the friend's tap: "Save to Files" then iCloud Drive, the
+Proton Drive app, or any other. Where the share sheet can't take files (most desktop browsers), the
+file is downloaded. The backup button reminds them when a wallet changed since the last save, and
+the separate restore entry opens the file picker and asks for the passphrase if the file is
+encrypted. No setup is needed; `LIANA_ICLOUD_BACKUP=off` in `build.sh` turns it off.
 Details in `BACKUP.md`.
 
 - `liana-gui/src/app/cloud_backup.rs` makes the backup at most once a minute while a wallet is
@@ -140,7 +142,7 @@ APIs for `liana_gui::compat`, which re-exports them on desktop.
   - `src/hw.rs`: Ledger over WebUSB on wasm (`hw::web`), desktop devices native only.
   - `src/app/mod.rs` and new `src/app/cloud_backup.rs`: Google Drive backup of the open wallet.
   - `src/installer/message.rs`, `src/installer/view/mod.rs`, `src/installer/step/descriptor/mod.rs`:
-    the separate restore entry ("Restore from Google Drive", "from iCloud Drive" or both, named by
+    the separate restore entry ("Restore from Google Drive", "from a backup file" or both, named by
     `cloud.js`), which reuses Liana's own backup import.
   - `src/export.rs`: file access through compat; `get_path` downloads and file picker on wasm.
   - `src/installer/mod.rs`, `src/launcher.rs`, `src/loader.rs`, `src/app/mod.rs`,
@@ -181,7 +183,7 @@ cd web/core && cargo run --bin testnode_server -- ../app/dist 8767
 ```sh
 cd web/core && cargo test            # compact filters backend driving the upstream daemon
 cd web/ledger && cargo test          # USB framing and wallet policy
-# cloud.js (Google Drive and iCloud Drive backup dialogs), in jsdom: needs `npm install jsdom fake-indexeddb`
+# cloud.js (Google Drive and backup file dialogs), in jsdom: needs `npm install jsdom fake-indexeddb`
 node web/scripts/test-cloud.mjs web/app/static/cloud.js
 node web/scripts/test-reactor.mjs web/app/dist/liana_web_core.wasm /tmp/d http://127.0.0.1:8767
 ```
