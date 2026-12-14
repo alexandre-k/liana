@@ -1,4 +1,4 @@
-# Automatic backup to Google Drive and iCloud
+# Automatic backup to Google Drive, iCloud and Proton Drive
 
 ## What is backed up
 
@@ -36,9 +36,10 @@ Fully automatic, from the browser, with no server in between.
   "Web application", with the app's domain as an authorized JavaScript origin.
 - Restore: sign in with Google in the app, pick the file, decrypt with a signing device's key.
 
-## iCloud
+## iCloud and Proton Drive
 
-There is no web API for iCloud Drive. Two options:
+There is no web API for iCloud Drive, nor for Proton Drive (its end-to-end encryption happens in
+its own apps). For iCloud, two options:
 
 - **Share sheet (built, `app/static/cloud.js`):** the app hands the file to iOS's share sheet
   (Web Share API), and the friend taps "Save to Files", then iCloud Drive. One tap, free, no
@@ -49,23 +50,30 @@ There is no web API for iCloud Drive. Two options:
   CloudKit container. The file lives in the app's container, not in iCloud Drive, so restores go
   through this app.
 
-How the share sheet backup works:
+The same share sheet file covers Proton Drive: on iPhone, Proton Drive shows in Files next to
+iCloud Drive; on Android, the share sheet lists the Proton Drive app; on computers, the file is
+saved to the Proton Drive (or iCloud Drive) folder.
 
-- Offered on iPhones and iPads where the share sheet takes files (`navigator.canShare`).
-  `<meta name="liana-icloud-backup">` in `index.html` (`LIANA_ICLOUD_BACKUP` in `build.sh`):
-  empty for that default, `on` for every browser (a download where the share sheet can't take
-  files, useful to test on a desktop), `off` for none.
+How the backup file works:
+
+- Offered in every browser. Phones and tablets: the share sheet, where it takes files
+  (`navigator.canShare`); Chrome on Android shares no `.json`, so there the file is a `.txt`
+  (same content, imported alike). Computers: the browser's save dialog (`showSaveFilePicker`,
+  Chrome and Edge), else a download. `<meta name="liana-icloud-backup">` in `index.html`
+  (`LIANA_ICLOUD_BACKUP` in `build.sh`): empty or `on` for that default, `ios` for iPhones and
+  iPads only, `off` for none.
 - Same file as the Google Drive backup, with the same optional passphrase encryption (on by
   default for iCloud), but its own passphrase setting and key (`backup-icloud` in the
   `liana-cloud` IndexedDB), so either drive can be turned off alone.
 - The files are made before the "Save to Files" tap, because Safari opens the share sheet only
   from the tap itself, with nothing awaited before it.
 - The app remembers a digest of each wallet's backup (without its date) when it was saved. When
-  a wallet's backup changes (labels, settings), the backup button turns amber, "iCloud backup:
-  save needed", until the friend saves it again. A closed share sheet counts as not saved. iOS
+  a wallet's backup changes (labels, settings), the backup button turns amber, "Backup: save
+  needed", until the friend saves it again. A closed share sheet counts as not saved. iOS
   doesn't say where the file went, so "saved" means the share sheet finished.
-- Restore: the wallet import screen's restore entry ("Restore from iCloud Drive", or "from
-  Google Drive or iCloud" when both are on) opens the file picker, which shows iCloud Drive,
+- Restore: the wallet import screen's restore entry ("Restore from iCloud or Proton Drive", or
+  "from Google, iCloud or Proton Drive" when both are on) opens the file picker, which shows
+  iCloud Drive and Proton Drive on iPhone,
   asks for the passphrase if the file is encrypted, then runs Liana's own import. An unencrypted
   file also imports with Liana's own "Import a backup", here or in desktop Liana.
 
