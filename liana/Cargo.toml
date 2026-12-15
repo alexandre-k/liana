@@ -39,5 +39,10 @@ rdrand = { workspace = true }
 [target.'cfg(target_arch = "x86_64")'.dependencies]
 rdrand = { workspace = true }
 
+# Browsers (wasm32-unknown-unknown) have no std clock: the timestamp in the contextual data
+# comes from the JavaScript clock there.
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+web-time = "1"
+
 [dev-dependencies]
 serde_json = { workspace = true }

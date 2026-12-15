@@ -1,4 +1,9 @@
 pub mod client;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod embedded;
+/// In browsers the daemon runs in a Web Worker.
+#[cfg(target_arch = "wasm32")]
+#[path = "web.rs"]
 pub mod embedded;
 pub mod model;
 
@@ -128,7 +133,8 @@ impl DaemonBackend {
     }
 }
 
-#[async_trait]
+#[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
+#[cfg_attr(not(target_arch = "wasm32"), async_trait)]
 pub trait Daemon: Debug {
     fn backend(&self) -> DaemonBackend;
     fn config(&self) -> Option<&Config>;

@@ -189,6 +189,10 @@ impl Wallet {
         datadir_path: &LianaDirectory,
         network: bitcoin::Network,
     ) -> Result<Self, WalletError> {
+        // Browsers don't store mnemonics, so hot keys are not available there.
+        #[cfg(target_arch = "wasm32")]
+        let hot_signers: Vec<HotSigner> = Vec::new();
+        #[cfg(not(target_arch = "wasm32"))]
         let hot_signers = match HotSigner::from_datadir(datadir_path.path(), network) {
             Ok(signers) => signers,
             Err(e) => match e {

@@ -50,7 +50,9 @@ impl From<ChooseBackend> for Box<dyn Step> {
 }
 impl Step for ChooseBackend {
     fn skip(&self, _ctx: &Context) -> bool {
-        self.network != Network::Bitcoin && self.network != Network::Signet
+        // Browsers use the web front end's node.
+        cfg!(target_arch = "wasm32")
+            || (self.network != Network::Bitcoin && self.network != Network::Signet)
     }
     fn update(&mut self, _hws: &mut HardwareWallets, message: Message) -> Task<Message> {
         if let Message::SelectBackend(message::SelectBackend::ContinueWithLocalWallet(

@@ -21,7 +21,7 @@ pub fn run(
     res
 }
 
-#[cfg(windows)]
+#[cfg(not(unix))]
 pub fn run(
     _socket_path: &path::Path,
     _daemon_control: DaemonControl,

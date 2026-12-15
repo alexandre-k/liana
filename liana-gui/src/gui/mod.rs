@@ -1,3 +1,4 @@
+use crate::compat::time::Instant;
 use iced::{
     event::{self, Event},
     keyboard,
@@ -6,7 +7,7 @@ use iced::{
 };
 use iced_runtime::window;
 use std::collections::{HashMap, HashSet};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tracing::{error, info};
 use tracing_subscriber::filter::LevelFilter;
 extern crate serde;
@@ -147,7 +148,7 @@ where
 }
 
 async fn ctrl_c() -> Result<(), ()> {
-    if let Err(e) = tokio::signal::ctrl_c().await {
+    if let Err(e) = crate::compat::ctrl_c().await {
         error!("{}", e);
     };
     info!("Signal received, exiting");
