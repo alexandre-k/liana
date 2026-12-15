@@ -1,4 +1,4 @@
-//! Starts the daemon Web Worker (static/worker.js) and connects it to liana-gui.
+//! Connects the daemon Web Worker (static/worker.js) to liana-gui.
 
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
@@ -22,11 +22,23 @@ fn get_str(obj: &JsValue, key: &str) -> Option<String> {
         .and_then(|v| v.as_string())
 }
 
-/// Start the worker and register it as liana-gui's daemon transport.
-pub fn connect() -> Result<(), JsValue> {
+/// The worker index.html started before the app (`window.lianaWorker`), or a new one.
+fn worker() -> Result<web_sys::Worker, JsValue> {
+    let started = web_sys::window()
+        .map(|w| js_sys::Reflect::get(&w, &"lianaWorker".into()))
+        .transpose()?
+        .and_then(|w| w.dyn_into::<web_sys::Worker>().ok());
+    if let Some(worker) = started {
+        return Ok(worker);
+    }
     let options = web_sys::WorkerOptions::new();
     options.set_type(web_sys::WorkerType::Module);
-    let worker = web_sys::Worker::new_with_options("./worker.js", &options)?;
+    web_sys::Worker::new_with_options("./worker.js", &options)
+}
+
+/// Connect to the daemon worker and register it as liana-gui's daemon transport.
+pub fn connect() -> Result<(), JsValue> {
+    let worker = worker()?;
 
     let pending: Pending = Rc::new(RefCell::new(HashMap::new()));
     let on_message = {

@@ -1,10 +1,16 @@
 //! The compact block filters backend driving the upstream daemon, against a fake node serving
 //! Bitcoin Core's REST encodings.
 
-use std::{path::PathBuf, str::FromStr, time::Duration};
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    str::FromStr,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use liana::descriptors::LianaDescriptor;
-use liana_web_core::{cbf::CompactFilters, testnode::TestNode, EmbeddedDaemon};
+use liana_web_core::{cbf::CompactFilters, http::Http, testnode::TestNode, EmbeddedDaemon};
 use lianad::{
     config::{BitcoinConfig, Config},
     datadir::DataDirectory,
@@ -48,6 +54,10 @@ impl Setup {
     }
 
     fn start(&self) -> (EmbeddedDaemon, liana_web_core::cbf::Handle) {
+        self.start_with(Box::new(self.node.clone()))
+    }
+
+    fn start_with(&self, http: Box<dyn Http>) -> (EmbeddedDaemon, liana_web_core::cbf::Handle) {
         let config = Config::new(
             BitcoinConfig {
                 network: NETWORK,
@@ -59,7 +69,7 @@ impl Setup {
             DataDirectory::new(self.datadir.clone()),
         );
         let backend = CompactFilters::new(
-            Box::new(self.node.clone()),
+            http,
             NETWORK,
             &self.desc,
             Some(self.datadir.join("compact_filters.json")),
@@ -307,4 +317,80 @@ fn wrong_network_is_an_error() {
     let err = backend.handle().step(Duration::from_secs(1)).unwrap_err();
     assert!(err.contains("signet"), "{err}");
     assert!(!backend.sync_progress().is_complete());
+}
+
+/// A host that fetches ahead, like the Web Worker: prefetched answers are kept until asked for.
+#[derive(Clone, Default)]
+struct Prefetched {
+    cache: Arc<Mutex<HashMap<String, (u16, Vec<u8>)>>>,
+    /// Paths of each prefetch, and requests the cache answered.
+    batches: Arc<Mutex<Vec<Vec<String>>>>,
+    hits: Arc<Mutex<usize>>,
+}
+
+struct PrefetchingNode(TestNode, Prefetched);
+
+impl Http for PrefetchingNode {
+    fn request(&self, method: &str, path: &str, body: &[u8]) -> Result<(u16, Vec<u8>), String> {
+        if let Some(answer) = self.1.cache.lock().unwrap().remove(path) {
+            *self.1.hits.lock().unwrap() += 1;
+            return Ok(answer);
+        }
+        self.0.request(method, path, body)
+    }
+
+    fn prefetch(&self, paths: &[String]) -> bool {
+        let mut cache = self.1.cache.lock().unwrap();
+        for path in paths {
+            cache.insert(path.clone(), self.0.chain().handle("GET", path, &[]));
+        }
+        self.1.batches.lock().unwrap().push(paths.to_vec());
+        !paths.is_empty()
+    }
+}
+
+#[test]
+fn filters_are_prefetched_in_batches() {
+    let setup = Setup::new("prefetch");
+    let host = Prefetched::default();
+    let (mut daemon, handle) =
+        setup.start_with(Box::new(PrefetchingNode(setup.node.clone(), host.clone())));
+    sync(&mut daemon, &handle);
+
+    // Away for two days: 300 blocks, one paying us. Then a rescan of all of them.
+    let pay = {
+        let mut chain = setup.node.chain();
+        chain.mine_empty(150);
+        let tx = chain.payment(setup.spk(1, false), Amount::from_sat(40_000));
+        chain.mine(vec![tx.clone()], false);
+        chain.mine_empty(149);
+        tx
+    };
+    setup.node.chain().requests.clear();
+    let steps = sync(&mut daemon, &handle);
+    let batches: Vec<usize> = host
+        .batches
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|b| b.len())
+        .collect();
+    assert_eq!(batches, vec![144, 144, 12]);
+    // One step per batch, then one to finish.
+    assert_eq!(steps, 4);
+    assert_eq!(*host.hits.lock().unwrap(), 300);
+    // Every filter came from a prefetch: none was asked for again one at a time.
+    assert_eq!(setup.node.chain().requests["rest/blockfilter"], 300);
+    let c = coins(&daemon);
+    assert_eq!(c.len(), 1);
+    assert_eq!(c[0].outpoint.txid, pay.compute_txid());
+
+    let time = setup.node.chain().blocks[1].header.time;
+    daemon.control_mut().start_rescan(time).unwrap();
+    sync(&mut daemon, &handle);
+    daemon.poll();
+    assert_eq!(daemon.control().get_info().rescan_progress, None);
+    assert_eq!(coins(&daemon).len(), 1);
+    assert_eq!(*host.hits.lock().unwrap(), 600);
+    assert!(host.cache.lock().unwrap().is_empty());
 }

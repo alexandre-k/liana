@@ -9,6 +9,14 @@ pub trait Http: Send {
     /// Make a request and return the status code and the body. An `Err` means no answer was
     /// received at all (network error).
     fn request(&self, method: &str, path: &str, body: &[u8]) -> Result<(u16, Vec<u8>), String>;
+
+    /// Ask the host to fetch these `GET` paths in parallel, ahead of the synchronous requests
+    /// for them. Returns whether it started fetching: the caller should then give the host back
+    /// control (return from the current call), so that the fetches complete, before it makes
+    /// those requests. The default (no host) fetches nothing.
+    fn prefetch(&self, _paths: &[String]) -> bool {
+        false
+    }
 }
 
 /// The host's HTTP client: the `liana_host.http` import of the WebAssembly module.
@@ -22,6 +30,10 @@ extern "C" {
     /// an answer allocated with `liana_alloc`: the status code as a little-endian `u16`, then the
     /// body. A status of 0 means a network error, described in the body.
     fn http(req_ptr: *const u8, req_len: usize) -> u64;
+    /// Start fetching the `GET` paths of the JSON array at `req_ptr`, in parallel, once the
+    /// module returns. Their answers are then served to [`http`] without a new request. Returns
+    /// how many it will fetch.
+    fn prefetch(req_ptr: *const u8, req_len: usize) -> u32;
 }
 
 impl Http for HostHttp {
@@ -49,6 +61,12 @@ impl Http for HostHttp {
             return Err(String::from_utf8_lossy(&body).into_owned());
         }
         Ok((status, body))
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn prefetch(&self, paths: &[String]) -> bool {
+        let req = serde_json::to_string(paths).expect("Strings always serialize");
+        unsafe { prefetch(req.as_ptr(), req.len()) > 0 }
     }
 
     #[cfg(not(target_arch = "wasm32"))]

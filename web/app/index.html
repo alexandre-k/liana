@@ -33,6 +33,11 @@
   <script src="./textbridge.js"></script>
   <script src="./ledger.js"></script>
   <script src="./cloud.js"></script>
+  <script>
+    // The wallet daemon's worker starts now, so that its module (web/core) downloads and compiles
+    // while the app's does; the app connects to it once started (src/worker.rs).
+    window.lianaWorker = new Worker("./worker.js", { type: "module" });
+  </script>
   <script type="module">
     import init from "./liana-web-app.js";
     init();

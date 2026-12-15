@@ -52,6 +52,9 @@ const RECENT_BLOCKS: i32 = 144;
 const SPARSE_INTERVAL: i32 = 1000;
 const COINBASE_MATURITY: i32 = 100;
 const STATE_VERSION: u32 = 1;
+/// Block filters asked for at once, ahead of scanning (see [`Http::prefetch`]): about a day of
+/// blocks, so that catching up after a while away, and rescans, aren't one request at a time.
+const PREFETCH_WINDOW: usize = 144;
 
 /// A block of the local chain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -191,6 +194,13 @@ struct Inner {
     /// Tips handed to the daemon since startup: kept in the local chain, as the daemon refers
     /// to them.
     exposed_tips: HashSet<(i32, BlockHash)>,
+    /// Blocks whose filters the host was asked to fetch ahead, not scanned yet.
+    prefetched: HashSet<BlockHash>,
+}
+
+/// Bitcoin Core's REST path of a block's basic filter.
+fn filter_path(hash: &BlockHash) -> String {
+    format!("rest/blockfilter/basic/{hash}.bin")
 }
 
 /// The compact block filters backend, given to the daemon.
@@ -252,6 +262,7 @@ impl CompactFilters {
             catchup_from: None,
             pending_reorg: None,
             exposed_tips: HashSet::new(),
+            prefetched: HashSet::new(),
         };
         inner.derive_spks();
         CompactFilters(Arc::new(Mutex::new(inner)))
@@ -506,9 +517,12 @@ impl Inner {
                 continue;
             }
             let mut prev = tip;
-            for header in &headers[1..] {
+            for (i, header) in headers.iter().enumerate().skip(1) {
                 if header.prev_blockhash != prev.hash {
                     break;
+                }
+                if self.prefetch_filters(&headers[i..]) {
+                    return Ok(true);
                 }
                 let block = BlockRef {
                     height: prev.height + 1,
@@ -547,9 +561,12 @@ impl Inner {
                 continue;
             }
             let mut cursor = rescan.cursor;
-            for header in &headers[1..] {
+            for (i, header) in headers.iter().enumerate().skip(1) {
                 if header.prev_blockhash != cursor.hash {
                     break;
+                }
+                if self.prefetch_filters(&headers[i..]) {
+                    return Ok(true);
                 }
                 cursor = BlockRef {
                     height: cursor.height + 1,
@@ -588,10 +605,38 @@ impl Inner {
         Ok(false)
     }
 
+    /// Before scanning the first of `headers`, the next blocks to scan: unless done already, ask
+    /// the host to fetch their filters in parallel. Returns whether it is fetching them: the step
+    /// then returns (with more to scan), and the host calls it again once they arrived.
+    fn prefetch_filters(&mut self, headers: &[Header]) -> bool {
+        let Some(first) = headers.first() else {
+            return false;
+        };
+        if self.prefetched.contains(&first.block_hash()) {
+            return false;
+        }
+        // Left over by a reorganization or a stopped rescan.
+        if self.prefetched.len() > 4 * PREFETCH_WINDOW {
+            self.prefetched.clear();
+        }
+        let hashes: Vec<BlockHash> = headers
+            .iter()
+            .take(PREFETCH_WINDOW)
+            .map(|h| h.block_hash())
+            .collect();
+        let paths: Vec<String> = hashes.iter().map(filter_path).collect();
+        if !self.http.prefetch(&paths) {
+            return false;
+        }
+        self.prefetched.extend(hashes);
+        true
+    }
+
     /// Check a block's filter against our scripts and add its wallet transactions.
     fn scan_block(&mut self, block_ref: &BlockRef) -> Result<(), Error> {
+        self.prefetched.remove(&block_ref.hash);
         // Serialized like in Bitcoin Core: filter type, block hash, then the encoded filter.
-        let path = format!("rest/blockfilter/basic/{}.bin", block_ref.hash);
+        let path = filter_path(&block_ref.hash);
         let bytes = self.get(&path)?;
         let (filter_type, hash, filter): (u8, BlockHash, Vec<u8>) = {
             let mut reader = bytes.as_slice();

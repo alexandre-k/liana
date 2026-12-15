@@ -45,6 +45,12 @@ The wallet reads the chain from your own Bitcoin Core node, served under `node/`
 | `node/rest/...` | Bitcoin Core's REST interface, proxied as is. The node needs `rest=1` and `blockfilterindex=1`. Used: `chaininfo.json`, `blockhashbyheight/<h>.bin`, `headers/<hash>.bin?count=<n>`, `blockfilter/basic/<hash>.bin`, `block/<hash>.bin`, `tx/<txid>.bin`. Only `GET`. |
 | `POST node/broadcast` | A small proxy that passes the body (raw transaction hex) to `sendrawtransaction` and answers 200 with the txid, or an error status with bitcoind's message. Keeps RPC credentials on the server. |
 
+Block filters are fetched ahead in batches of 144 (about a day of blocks), 8 at a time, so that
+opening a wallet after days away, and rescans, don't wait for one round trip to the node per block
+(`liana_host.prefetch` in `core/src/http.rs`, `fetchAhead` in `app/static/worker.js`). A server
+that limits requests per visitor should allow bursts of a few hundred `node/rest` requests; on a
+429 the worker waits and tries again.
+
 A new wallet starts watching at the node's tip. Past transactions of an imported wallet are found
 with Settings > Node > Blockchain rescan, like with upstream's bitcoind backend. Limits of this
 first version: incoming payments show once confirmed (the wallet's own transactions show right

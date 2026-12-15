@@ -114,6 +114,58 @@ function hexToBytes(hex) {
   return out;
 }
 
+// --- Block filters fetched ahead, in parallel (liana_host.prefetch). ---
+//
+// Scanning asks for one block filter at a time, synchronously. Before a batch of blocks, the
+// daemon instead lists their filters and returns; the worker fetches them in parallel, then calls
+// the daemon again, which finds them here. Catching up after days away, and rescans, then take a
+// few requests' time per batch instead of one round trip to the node per block.
+
+const PREFETCH_CONCURRENCY = 8;
+const prefetchQueue = [];
+const prefetched = new Map(); // path -> { status, body }, until the daemon asks for it
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// liana_host.prefetch: a JSON array of GET paths at (ptr, len). Returns how many will be fetched.
+function hostPrefetch(ptr, len) {
+  const paths = JSON.parse(
+    new TextDecoder().decode(new Uint8Array(exports_.memory.buffer, ptr, len)),
+  );
+  // Leftovers of a reorganization or a stopped rescan.
+  if (prefetched.size > 1000) prefetched.clear();
+  for (const path of paths) {
+    if (!prefetched.has(path) && !prefetchQueue.includes(path)) prefetchQueue.push(path);
+  }
+  return prefetchQueue.length;
+}
+
+async function fetchAhead() {
+  const fetcher = async () => {
+    while (prefetchQueue.length) {
+      const path = prefetchQueue.shift();
+      // The server limits requests per visitor: on 429, wait and try again. Any other failure is
+      // left to the daemon, which then asks for that path itself.
+      for (let attempt = 1; attempt <= 5; attempt++) {
+        try {
+          const res = await fetch(NODE_BASE + path);
+          if (res.status === 429) {
+            await sleep(500 * attempt);
+            continue;
+          }
+          if (res.ok) {
+            prefetched.set(path, { status: res.status, body: new Uint8Array(await res.arrayBuffer()) });
+          }
+        } catch (e) {
+          // Network error: see above.
+        }
+        break;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: PREFETCH_CONCURRENCY }, fetcher));
+}
+
 // liana_host.http: the request is a JSON object at (ptr, len). The answer, allocated in the
 // module's memory, is the status as a little-endian u16 then the body; status 0 is a network
 // error, described in the body.
@@ -123,7 +175,11 @@ function hostHttp(ptr, len) {
   );
   let status = 0;
   let body;
-  try {
+  const ahead = req.method === "GET" ? prefetched.get(req.path) : undefined;
+  if (ahead) {
+    prefetched.delete(req.path);
+    ({ status, body } = ahead);
+  } else try {
     const xhr = new XMLHttpRequest();
     xhr.open(req.method, NODE_BASE + req.path, false);
     xhr.responseType = "arraybuffer";
@@ -166,7 +222,7 @@ async function init() {
   const module = await WebAssembly.compileStreaming(fetch("./liana_web_core.wasm"));
   const instance = await WebAssembly.instantiate(module, {
     wasi_snapshot_preview1: wasi.wasiImport,
-    liana_host: { http: hostHttp },
+    liana_host: { http: hostHttp, prefetch: hostPrefetch },
   });
   wasi.initialize(instance);
   exports_ = instance.exports;
@@ -203,7 +259,8 @@ async function poll() {
       more = status.more;
       if (status.error) console.warn("[lianad] node:", status.error);
     }
-    await saveFiles(db, root);
+    // Saved while the next filters download.
+    await Promise.all([saveFiles(db, root), fetchAhead()]);
   } catch (e) {
     console.error("[lianad] poll failed", e);
   } finally {
@@ -227,6 +284,8 @@ self.onmessage = async (event) => {
     } else if (kind === CALL_STOP) {
       started = false;
       clearTimeout(pollTimer);
+      prefetchQueue.length = 0;
+      prefetched.clear();
     }
     await saveFiles(db, root);
     // A broadcast asks for an immediate poll, like the desktop daemon does.

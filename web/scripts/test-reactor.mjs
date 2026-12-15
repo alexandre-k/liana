@@ -29,7 +29,8 @@ const wasi = new WASI({ version: "preview1", args: [], env: {}, preopens: { "/da
 const module = await WebAssembly.compile(await readFile(wasmPath));
 const instance = await WebAssembly.instantiate(module, {
   ...wasi.getImportObject(),
-  liana_host: { http: hostHttp },
+  // No fetching ahead: every request is made when the daemon asks.
+  liana_host: { http: hostHttp, prefetch: () => 0 },
 });
 wasi.initialize(instance);
 const ex = instance.exports;
