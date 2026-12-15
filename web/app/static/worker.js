@@ -219,7 +219,9 @@ async function init() {
     preopen,
   ];
   const wasi = new WASI([], [], fds, { debug: false });
-  const module = await WebAssembly.compileStreaming(fetch("./liana_web_core.wasm"));
+  // Same build version as this script's URL (index.html), so that it never meets an old module.
+  const version = new URL(self.location.href).search;
+  const module = await WebAssembly.compileStreaming(fetch(`./liana_web_core.wasm${version}`));
   const instance = await WebAssembly.instantiate(module, {
     wasi_snapshot_preview1: wasi.wasiImport,
     liana_host: { http: hostHttp, prefetch: hostPrefetch },

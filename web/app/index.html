@@ -30,17 +30,19 @@
   </style>
 </head>
 <body>
-  <script src="./textbridge.js"></script>
-  <script src="./ledger.js"></script>
-  <script src="./cloud.js"></script>
+  <!-- "?v=": the build's version (build.sh), so that a browser or a cache never pairs files of
+       different builds, such as an old worker.js with a new daemon module. -->
+  <script src="./textbridge.js?v=dev"></script>
+  <script src="./ledger.js?v=dev"></script>
+  <script src="./cloud.js?v=dev"></script>
   <script>
     // The wallet daemon's worker starts now, so that its module (web/core) downloads and compiles
     // while the app's does; the app connects to it once started (src/worker.rs).
-    window.lianaWorker = new Worker("./worker.js", { type: "module" });
+    window.lianaWorker = new Worker("./worker.js?v=dev", { type: "module" });
   </script>
   <script type="module">
-    import init from "./liana-web-app.js";
-    init();
+    import init from "./liana-web-app.js?v=dev";
+    init({ module_or_path: "./liana-web-app_bg.wasm?v=dev" });
   </script>
 </body>
 </html>

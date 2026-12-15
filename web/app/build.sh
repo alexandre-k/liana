@@ -26,4 +26,9 @@ sed -e "s/name=\"liana-network\" content=\"[a-z0-9]*\"/name=\"liana-network\" co
   -e "s/name=\"liana-icloud-backup\" content=\"[a-z]*\"/name=\"liana-icloud-backup\" content=\"${LIANA_ICLOUD_BACKUP:-}\"/" \
   index.html > dist/index.html
 cp -r static/* dist/
+# Build version, from the content of every file: index.html loads the scripts, the worker and both
+# WebAssembly modules with "?v=<version>", so a cached file of another build is never used.
+version=$(find dist -type f ! -name index.html | sort | xargs cat | sha256sum | cut -c1-16)
+sed -i "s/?v=dev\"/?v=${version}\"/g" dist/index.html
+grep -q "?v=${version}\"" dist/index.html
 ls -l dist
