@@ -1,9 +1,8 @@
 use iced::Task;
 use liana_ui::{component::form, widget::*};
-use lianad::{
-    config::ElectrumConfig,
-    electrum_client::{self, ElectrumApi},
-};
+use lianad::config::ElectrumConfig;
+#[cfg(not(target_arch = "wasm32"))]
+use lianad::electrum_client::{self, ElectrumApi};
 
 use crate::{
     installer::{
@@ -69,6 +68,14 @@ impl DefineElectrum {
         view::define_electrum(&self.address, self.validate_domain, waiting_for_ping_result)
     }
 
+    #[cfg(target_arch = "wasm32")]
+    pub fn ping(&self) -> Result<(), Error> {
+        Err(Error::Electrum(
+            "Electrum is not available in the browser".to_string(),
+        ))
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn ping(&self) -> Result<(), Error> {
         let builder = electrum_client::Config::builder();
         let config = builder

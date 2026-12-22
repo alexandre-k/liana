@@ -5,12 +5,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::compat::runtime::Handle;
 use iced::{
     futures::{SinkExt, Stream},
     stream::channel,
     Alignment, Length, Subscription, Task,
 };
-use tokio::runtime::Handle;
 use tracing::{debug, info, warn};
 
 use liana::miniscript::bitcoin;
@@ -20,7 +20,7 @@ use liana_ui::{
     widget::*,
 };
 use lianad::{
-    config::{BitcoinBackend, Config, ConfigError},
+    config::{BitcoinBackend, ConfigError},
     StartupError,
 };
 
@@ -363,7 +363,7 @@ fn get_bitcoind_log(log_path: PathBuf) -> impl Stream<Item = Option<String>> {
     channel(5, move |mut output: Sender| async move {
         loop {
             // Reduce the io load.
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            crate::compat::sleep(Duration::from_millis(500)).await;
 
             // Open the log file and seek to its end, with some breathing room to make sure
             // we don't skip all "UpdateTip" lines. This is to avoid making BufReader read
@@ -563,7 +563,7 @@ pub async fn start_bitcoind_and_daemon(
         .path()
         .to_path_buf();
     config_path.push("daemon.toml");
-    let config = Config::from_file(Some(config_path)).map_err(Error::Config)?;
+    let config = crate::compat::read_daemon_config(config_path).map_err(Error::Config)?;
     let bitcoind = match (start_internal_bitcoind, &config.bitcoin_backend) {
         (true, Some(BitcoinBackend::Bitcoind(bitcoind_config))) => Some(
             Bitcoind::maybe_start(

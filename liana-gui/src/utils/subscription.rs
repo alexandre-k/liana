@@ -1,7 +1,12 @@
 use iced::advanced::subscription::{from_recipe, EventStream, Hasher, Recipe};
+#[cfg(not(target_arch = "wasm32"))]
 use iced::futures::stream::BoxStream;
+#[cfg(target_arch = "wasm32")]
+use iced::futures::stream::LocalBoxStream as BoxStream;
 use iced::futures::Stream;
 use iced::Subscription;
+
+use crate::compat::MaybeSend;
 
 use std::hash::Hash;
 
@@ -12,8 +17,8 @@ use std::hash::Hash;
 pub fn run_with_id<I, S, T>(id: I, stream: S) -> Subscription<T>
 where
     I: Hash + 'static,
-    S: Stream<Item = T> + Send + 'static,
-    T: 'static + Send,
+    S: Stream<Item = T> + MaybeSend + 'static,
+    T: 'static + MaybeSend,
 {
     from_recipe(IdRunner { id, stream })
 }
@@ -26,8 +31,8 @@ struct IdRunner<I, S> {
 impl<I, S> Recipe for IdRunner<I, S>
 where
     I: Hash + 'static,
-    S: Stream + Send + 'static,
-    S::Item: 'static + Send,
+    S: Stream + MaybeSend + 'static,
+    S::Item: 'static + MaybeSend,
 {
     type Output = S::Item;
 

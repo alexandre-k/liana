@@ -96,15 +96,18 @@ pub async fn delete_failed_install(
     let lianad_directory = network_dir.lianad_data_directory(wallet_id);
 
     if !wallet_id.is_legacy() {
-        ignore_not_found(tokio::fs::remove_dir_all(lianad_directory.path()).await)?;
+        ignore_not_found(crate::compat::fs::remove_dir_all(lianad_directory.path()).await)?;
     } else {
         // if this is a legacy wallet, then it is the only wallet in the network directory.
-        ignore_not_found(tokio::fs::remove_file(lianad_directory.sqlite_db_file_path()).await)?;
         ignore_not_found(
-            tokio::fs::remove_dir_all(lianad_directory.lianad_watchonly_wallet_path()).await,
+            crate::compat::fs::remove_file(lianad_directory.sqlite_db_file_path()).await,
         )?;
         ignore_not_found(
-            tokio::fs::remove_file(lianad_directory.path().join("daemon.toml")).await,
+            crate::compat::fs::remove_dir_all(lianad_directory.lianad_watchonly_wallet_path())
+                .await,
+        )?;
+        ignore_not_found(
+            crate::compat::fs::remove_file(lianad_directory.path().join("daemon.toml")).await,
         )?;
     }
 
@@ -162,15 +165,18 @@ pub async fn delete_wallet(
     let lianad_directory = network_dir.lianad_data_directory(&wallet_id);
 
     if !wallet_id.is_legacy() {
-        ignore_not_found(tokio::fs::remove_dir_all(lianad_directory.path()).await)?;
+        ignore_not_found(crate::compat::fs::remove_dir_all(lianad_directory.path()).await)?;
     } else {
         // if this is a legacy wallet, then it is the only wallet in the network directory.
-        ignore_not_found(tokio::fs::remove_file(lianad_directory.sqlite_db_file_path()).await)?;
         ignore_not_found(
-            tokio::fs::remove_dir_all(lianad_directory.lianad_watchonly_wallet_path()).await,
+            crate::compat::fs::remove_file(lianad_directory.sqlite_db_file_path()).await,
         )?;
         ignore_not_found(
-            tokio::fs::remove_file(lianad_directory.path().join("daemon.toml")).await,
+            crate::compat::fs::remove_dir_all(lianad_directory.lianad_watchonly_wallet_path())
+                .await,
+        )?;
+        ignore_not_found(
+            crate::compat::fs::remove_file(lianad_directory.path().join("daemon.toml")).await,
         )?;
     }
 

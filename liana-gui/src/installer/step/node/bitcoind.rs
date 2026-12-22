@@ -303,7 +303,8 @@ impl SelectBitcoindTypeStep {
 
 impl Step for SelectBitcoindTypeStep {
     fn skip(&self, ctx: &Context) -> bool {
-        ctx.remote_backend.is_some()
+        // Browsers use the web front end's node.
+        cfg!(target_arch = "wasm32") || ctx.remote_backend.is_some()
     }
     fn update(&mut self, _hws: &mut HardwareWallets, message: Message) -> Task<Message> {
         if let Message::SelectBitcoindType(msg) = message {

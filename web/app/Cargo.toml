@@ -1,0 +1,57 @@
+[package]
+name = "liana-web-app"
+version = "0.1.0"
+edition = "2021"
+description = "Liana's own GUI (liana-gui) built for the browser"
+license = "BSD-3-Clause"
+
+[workspace]
+
+[dependencies]
+liana-web-ledger = { path = "../ledger" }
+liana = { path = "../../liana" }
+liana-gui = { path = "../../liana-gui", default-features = false }
+liana-ui = { path = "../../liana-ui" }
+iced = { version = "0.14.0", default-features = false, features = ["wgpu", "webgl", "web-colors", "tiny-skia"] }
+rustls = { version = "0.23.35", default-features = false, features = ["ring", "std", "logging", "tls12"] }
+console_error_panic_hook = "0.1"
+console_log = "1"
+log = "0.4"
+tracing-wasm = "0.2"
+tracing = "0.1"
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+web-sys = { version = "0.3", features = ["Document", "Element", "Window", "Worker", "WorkerOptions", "WorkerType", "MessageEvent"] }
+# Pick the browser random source for both getrandom versions in the tree.
+getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
+# Browser features for crates deep in liana-gui's tree (feature unification, no upstream change).
+ring = { version = "0.17", features = ["wasm32_unknown_unknown_js"] }
+rustls-pki-types = { version = "1", features = ["web"] }
+uuid = { version = "1", features = ["js"] }
+getrandom03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
+[patch.crates-io]
+# Ledger through WebUSB with async-hwi's own Ledger code (see patches/async-hwi/Cargo.toml).
+async-hwi = { path = "patches/async-hwi" }
+# Clipboard for browsers (see patches/window_clipboard/Cargo.toml).
+window_clipboard = { path = "patches/window_clipboard" }
+iced = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
+iced_core = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
+iced_runtime = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
+iced_widget = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
+iced_graphics = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
+iced_renderer = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
+iced_futures = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
+iced_winit = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
+iced_wgpu = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
+iced_tiny_skia = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
+iced_program = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
+iced_debug = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
+# iced_aw constructs Border literals exhaustively, so it needs the same fork's Border style field.
+iced_aw = { git = "https://github.com/wizardsardine/iced_aw", rev = "488248db097769cd2269af75b5f93d5c65f45a38" }
+
+# Speed and size for the browser build (see build.sh).
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"

@@ -3,9 +3,9 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+use crate::compat::task::JoinHandle;
 use iced::{Subscription, Task};
 use liana_ui::{widget::modal::Modal, widget::Element};
-use tokio::task::JoinHandle;
 
 use crate::{
     app::{

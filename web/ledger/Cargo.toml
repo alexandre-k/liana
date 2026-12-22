@@ -1,0 +1,29 @@
+[package]
+name = "liana-web-ledger"
+version = "0.1.0"
+edition = "2021"
+description = "Ledger signing for Liana in the browser: Ledger's own Bitcoin client over WebUSB."
+license-file = "../../LICENCE"
+publish = false
+
+# Standalone workspace so that the upstream workspace manifest is left untouched.
+[workspace]
+
+[dependencies]
+# Same crate and version that upstream Liana uses for Ledger, through async-hwi.
+ledger_bitcoin_client = "=0.6.2"
+liana = { path = "../../liana" }
+async-trait = "0.1"
+regex = "1"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+send_wrapper = { version = "0.6", features = ["futures"] }
+getrandom = { version = "0.3", features = ["wasm_js"] }
+web-sys = { version = "0.3", features = ["Navigator", "Window"] }
+
+[dev-dependencies]
+# For tests only: the same Bitcoin client run against a scripted device.
+futures = { version = "0.3", default-features = false, features = ["executor"] }

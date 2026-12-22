@@ -93,6 +93,11 @@ impl From<RecoverMnemonic> for Box<dyn Step> {
 }
 
 impl Step for RecoverMnemonic {
+    // No hot keys in browsers: the seed would sit in the browser's storage.
+    fn skip(&self, _ctx: &Context) -> bool {
+        cfg!(target_arch = "wasm32")
+    }
+
     fn update(&mut self, _hws: &mut HardwareWallets, message: Message) -> Task<Message> {
         match message {
             Message::MnemonicWord(index, value) => {

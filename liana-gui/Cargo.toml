@@ -18,7 +18,6 @@ path = "src/main.rs"
 
 [dependencies]
 async-trait = { workspace = true }
-async-hwi = { workspace = true }
 liana = { path = "../liana" }
 liana-connect = { workspace = true }
 liana-i18n = { workspace = true }
@@ -27,15 +26,13 @@ liana-ui = { path = "../liana-ui" }
 backtrace = { workspace = true }
 hex = { workspace = true }
 
-iced = { workspace = true, default-features = false, features = ["tokio", "svg", "qr_code", "image", "lazy", "wgpu", "advanced", "tiny-skia", "x11", "wayland"] }
+iced = { workspace = true, default-features = false, features = ["svg", "qr_code", "image", "lazy", "wgpu", "advanced", "tiny-skia"] }
 iced_aw = { workspace = true, features = ["context_menu"] }
 iced_runtime = { workspace = true }
 
 # Used to verify RFC-compliance of an email
 email_address = { workspace = true }
 
-tokio = { workspace = true, features = ["signal"] }
-async-fd-lock = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 
@@ -60,12 +57,31 @@ reqwest = { workspace = true, default-features = false, features = ["json", "rus
 rustls = { workspace = true, features = ["ring"] }
 rust-ini = { workspace = true }
 rfd = { workspace = true }
-fs2 = { workspace = true }
 
 # Used for opening URLs in browser
-open = { workspace = true }
 
 bip138 = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+async-hwi = { workspace = true }
+tokio = { workspace = true, features = ["signal"] }
+async-fd-lock = { workspace = true }
+fs2 = { workspace = true }
+open = { workspace = true }
+iced = { workspace = true, default-features = false, features = ["tokio", "x11", "wayland"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# Ledger through WebUSB: async-hwi's Ledger code with web/app's patched async-hwi, which leaves out
+# the native USB and simulator parts on wasm32.
+async-hwi = { version = "0.0.35", default-features = false, features = ["regex", "ledger"] }
+ledger_bitcoin_client = "0.6"
+tokio = { workspace = true, features = ["sync", "macros", "rt", "io-util"] }
+iced = { workspace = true, default-features = false, features = ["webgl", "web-colors"] }
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["Window", "Storage", "Document", "Element", "HtmlElement", "HtmlInputElement", "HtmlAnchorElement", "Blob", "Url", "File", "FileList"] }
+web-time = "1"
 
 [target.'cfg(windows)'.dependencies]
 zip = { workspace = true, default-features = false, features = ["bzip2", "deflate"] }

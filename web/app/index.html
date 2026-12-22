@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <!-- The network of the node this app is deployed with: bitcoin, signet, testnet, testnet4 or
+       regtest. Without it, the app opens on Bitcoin mainnet (users can switch in the launcher). -->
+  <meta name="liana-network" content="signet">
+  <!-- Google OAuth client ID for wallet backups to Google Drive (see static/cloud.js). Empty: no
+       Google Drive backup. -->
+  <meta name="liana-google-client-id" content="">
+  <!-- Wallet backup file saved to iCloud Drive or Proton Drive: share sheet on phones, save
+       dialog or download on computers (see static/cloud.js). Empty or "on": in every browser;
+       "ios": on iPhones and iPads only; "off": none. -->
+  <meta name="liana-icloud-backup" content="">
+  <title>Liana</title>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #141414; }
+    /* Liana's desktop code sizes its window (saved size, minimum 1000x650); winit turns that into
+       a fixed canvas size. In a browser the canvas always fills the page instead, and winit
+       reports that size back to the app. No focus ring around the whole app either. */
+    canvas {
+      position: fixed; inset: 0;
+      width: 100% !important; height: 100% !important;
+      min-width: 0 !important; min-height: 0 !important;
+      max-width: none !important; max-height: none !important;
+      outline: none !important;
+    }
+  </style>
+</head>
+<body>
+  <!-- "?v=": the build's version (build.sh), so that a browser or a cache never pairs files of
+       different builds, such as an old worker.js with a new daemon module. -->
+  <script src="./textbridge.js?v=dev"></script>
+  <script src="./ledger.js?v=dev"></script>
+  <script src="./cloud.js?v=dev"></script>
+  <script>
+    // The wallet daemon's worker starts now, so that its module (web/core) downloads and compiles
+    // while the app's does; the app connects to it once started (src/worker.rs).
+    window.lianaWorker = new Worker("./worker.js?v=dev", { type: "module" });
+  </script>
+  <script type="module">
+    import init from "./liana-web-app.js?v=dev";
+    init({ module_or_path: "./liana-web-app_bg.wasm?v=dev" });
+  </script>
+</body>
+</html>

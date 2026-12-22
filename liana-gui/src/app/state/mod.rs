@@ -8,9 +8,10 @@ pub mod settings;
 mod spend;
 mod transactions;
 
+use crate::compat::time::Instant;
 use std::convert::TryInto;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use iced::{Subscription, Task};
 use liana::miniscript::bitcoin::{Amount, OutPoint};

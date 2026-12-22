@@ -1,0 +1,24 @@
+[package]
+name = "liana-web-core"
+version = "0.1.0"
+edition = "2021"
+description = "Liana wallet logic for the browser: upstream lianad, driven without threads, with a pluggable Bitcoin backend."
+license-file = "../../LICENCE"
+publish = false
+
+# Standalone workspace so that the upstream workspace manifest is left untouched.
+[workspace]
+
+[lib]
+# cdylib: the Web Worker module (see src/reactor.rs); rlib: the smoke test binary and tests.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+liana = { path = "../../liana" }
+lianad = { path = "../../lianad", default-features = false, features = ["embed"] }
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.5"
+# Same version and features as upstream liana-gui, so backups are interchangeable with desktop Liana.
+bip138 = { version = "=0.2.0", default-features = false, features = ["miniscript_12", "rand", "base64", "v0", "descriptor_backup"] }

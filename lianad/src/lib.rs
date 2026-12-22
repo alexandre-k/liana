@@ -4,20 +4,23 @@ pub mod commands;
 pub mod config;
 mod database;
 pub mod datadir;
+#[cfg(feature = "embed")]
+pub mod embed;
 mod jsonrpc;
 #[cfg(test)]
 mod testutils;
 
+#[cfg(not(target_family = "wasm"))]
 pub use bdk_electrum::electrum_client;
 pub use bip329;
+#[cfg(not(target_family = "wasm"))]
 use bitcoin::electrum;
 use datadir::DataDirectory;
 pub use miniscript;
 
-pub use crate::bitcoin::{
-    d::{BitcoinD, BitcoindError, WalletError},
-    electrum::{Electrum, ElectrumError},
-};
+pub use crate::bitcoin::d::{BitcoinD, BitcoindError, WalletError};
+#[cfg(not(target_family = "wasm"))]
+pub use crate::bitcoin::electrum::{Electrum, ElectrumError};
 
 use crate::jsonrpc::server;
 use crate::{
@@ -87,6 +90,7 @@ pub enum StartupError {
     DbMigrateBitcoinTxs(&'static str),
     Database(SqliteDbError),
     Bitcoind(BitcoindError),
+    #[cfg(not(target_family = "wasm"))]
     Electrum(ElectrumError),
     #[cfg(windows)]
     NoWatchonlyInDatadir,
@@ -122,6 +126,7 @@ impl fmt::Display for StartupError {
             ),
             Self::Database(e) => write!(f, "Error initializing database: '{e}'."),
             Self::Bitcoind(e) => write!(f, "Error setting up bitcoind interface: '{e}'."),
+            #[cfg(not(target_family = "wasm"))]
             Self::Electrum(e) => write!(f, "Error setting up Electrum interface: '{e}'."),
             #[cfg(windows)]
             Self::NoWatchonlyInDatadir => {
@@ -256,6 +261,7 @@ fn setup_bitcoind(
 
 // Create an Electrum interface from a client and BDK-based wallet, and do some sanity checks.
 // If all went well, returns the interface to Electrum.
+#[cfg(not(target_family = "wasm"))]
 fn setup_electrum(
     config: &Config,
     db: sync::Arc<sync::Mutex<dyn DatabaseInterface>>,
@@ -435,8 +441,14 @@ impl DaemonHandle {
                 sync::Mutex::from(bitcoind.expect("bitcoind must have been set already")),
             )
                 as sync::Arc<sync::Mutex<dyn BitcoinInterface>>,
+            #[cfg(not(target_family = "wasm"))]
             (None, Some(config::BitcoinBackend::Electrum(..))) => {
                 sync::Arc::from(sync::Mutex::from(setup_electrum(&config, db.clone())?))
+            }
+            // No Electrum client on WebAssembly: a Bitcoin interface must be provided by the caller.
+            #[cfg(target_family = "wasm")]
+            (None, Some(config::BitcoinBackend::Electrum(..))) => {
+                Err(StartupError::MissingBitcoinBackendConfig)?
             }
             (None, None) => Err(StartupError::MissingBitcoinBackendConfig)?,
         };

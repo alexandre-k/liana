@@ -1,9 +1,9 @@
 // This is based on https://github.com/iced-rs/iced/blob/master/examples/download_progress/src/download.rs
 // with some modifications to store the downloaded bytes in `Progress::Finished` and `State::Downloading`
 // and to keep track of any download errors.
+use crate::compat::time::{timeout, Elapsed};
 use iced::futures::{SinkExt, Stream, StreamExt};
 use iced::stream::try_channel;
-use tokio::time::{error::Elapsed, timeout};
 
 use std::{hash::Hash, sync::Arc, time::Duration};
 

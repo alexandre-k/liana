@@ -1,0 +1,34 @@
+# window_clipboard 0.5.1 (MIT, https://github.com/hecrj/window_clipboard), the clipboard crate iced
+# uses, with one addition for browsers: src/platform/web.rs. Upstream's fallback for browsers is a
+# dummy clipboard, so Liana's copy buttons did nothing. Used through [patch.crates-io] in
+# web/app/Cargo.toml only: desktop Liana is unaffected.
+[package]
+name = "window_clipboard"
+version = "0.5.1"
+authors = ["Héctor Ramón Jiménez <hector0193@gmail.com>"]
+edition = "2021"
+description = "A library to obtain clipboard access from a `raw-window-handle`"
+license = "MIT"
+repository = "https://github.com/hecrj/window_clipboard"
+
+[features]
+default = ["x11", "wayland"]
+x11 = ["clipboard_x11"]
+wayland = ["clipboard_wayland"]
+
+[dependencies]
+raw-window-handle = { version = "0.6", features = ["std"] }
+thiserror = "2.0"
+
+[target.'cfg(windows)'.dependencies]
+clipboard-win = { version = "5.0", features = ["std"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+clipboard_macos = { version = "0.1" }
+
+[target.'cfg(all(unix, not(any(target_os="macos", target_os="android", target_os="emscripten", target_os="ios", target_os="redox"))))'.dependencies]
+clipboard_x11 = { version = "0.4.2", optional = true }
+clipboard_wayland = { version = "0.2.2", optional = true }
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+wasm-bindgen = "0.2"

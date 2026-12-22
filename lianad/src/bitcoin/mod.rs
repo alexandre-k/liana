@@ -3,6 +3,7 @@
 //! Broadcast transactions, poll for new unspent coins, gather fee estimates.
 
 pub mod d;
+#[cfg(not(target_family = "wasm"))]
 pub mod electrum;
 pub mod poller;
 
@@ -493,6 +494,7 @@ impl BitcoinInterface for d::BitcoinD {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
 impl BitcoinInterface for electrum::Electrum {
     fn sync_wallet(
         &mut self,
