@@ -184,6 +184,13 @@ node, with `POST /control/pay?address=..&sat=..` and `POST /control/mine?n=..`:
 cd web/core && cargo run --bin testnode_server -- ../app/dist 8767
 ```
 
+## Deployment
+
+A push to `master` of alexandre-k/liana deploys https://liana.packetwraith.site by itself once the
+tests in `web/core` and `web/ledger` pass (`.github/workflows/deploy-web.yml`). It needs the
+repository secret `GITOPS_REPO_TOKEN`: a fine-grained token on homelab-gitops with Contents read
+and write. The image itself is built in homelab-gitops (`services/liana-web`).
+
 ## Tests
 
 ```sh

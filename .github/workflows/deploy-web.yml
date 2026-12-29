@@ -1,0 +1,92 @@
+name: Deploy web
+
+# Deploys the browser version (web/, https://liana.packetwraith.site). Only in this fork.
+# A push to master that passes the web tests writes its commit to services/liana-web/LIANA_REF
+# in homelab-gitops, whose build-liana-web.yaml builds it and rolls it out. If the build fails
+# there, the site stays on its current version.
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Web tests (${{ matrix.crate }})
+    if: github.repository == 'alexandre-k/liana' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        crate: [core, ledger]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: web/${{ matrix.crate }}
+      - name: cargo test
+        working-directory: web/${{ matrix.crate }}
+        run: cargo test --locked
+
+  deploy:
+    name: Deploy (point homelab-gitops at this commit)
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GITOPS_REPO: alexandre-k/homelab-gitops
+      REF_FILE: services/liana-web/LIANA_REF
+      # GITOPS_REPO_TOKEN: a fine-grained token on homelab-gitops with Contents read/write,
+      # from an admin of it (admins may push to its protected main), as in omohide-poroporo.
+      # Secrets can't be read in an `if`, so the first step tests this instead.
+      HAS_TOKEN: ${{ secrets.GITOPS_REPO_TOKEN != '' }}
+    steps:
+      - name: Token missing
+        if: env.HAS_TOKEN != 'true'
+        run: |
+          echo "::error::GITOPS_REPO_TOKEN is not set, so nothing was deployed. Set it, or put ${GITHUB_SHA} in ${REF_FILE} of ${GITOPS_REPO} by hand."
+          exit 1
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # to compare with the commit that is live
+          persist-credentials: false
+          path: source
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.GITOPS_REPO }}
+          ref: main
+          token: ${{ secrets.GITOPS_REPO_TOKEN }}
+          path: gitops
+      - name: Set the commit to deploy
+        working-directory: gitops
+        run: |
+          set -euo pipefail
+          live=$(tr -d '[:space:]' < "$REF_FILE")
+          # A re-run of an old run must not roll the site back.
+          if git -C ../source merge-base --is-ancestor "$GITHUB_SHA" "$live" 2>/dev/null; then
+            echo "::notice::${live::8} is already deployed and contains ${GITHUB_SHA::8}."
+            exit 0
+          fi
+          # Nothing the web version is built from has changed: don't build it again. (An unknown
+          # live commit makes git fail, which deploys.)
+          if git -C ../source diff --quiet "$live" "$GITHUB_SHA" -- . \
+               ':(exclude).github' ':(exclude)doc' ':(exclude)tests' ':(exclude,glob)**/*.md' 2>/dev/null; then
+            echo "::notice::Only documentation, functional tests or CI changed since ${live::8}: not deployed."
+            exit 0
+          fi
+          printf '%s\n' "$GITHUB_SHA" > "$REF_FILE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "liana-web: build liana ${GITHUB_SHA::8}" "$REF_FILE"
+          for _ in 1 2 3; do
+            git pull --rebase origin main
+            git push origin HEAD:main && exit 0
+          done
+          echo "::error::Could not push ${REF_FILE} to ${GITOPS_REPO}."
+          exit 1
