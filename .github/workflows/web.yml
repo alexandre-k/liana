@@ -1,0 +1,60 @@
+name: Web
+
+# The browser version (web/), only in this fork: its tests, and whether it still compiles. A change
+# coming from upstream can merge without conflicts and still not compile for browsers; this shows it
+# on the pull request, and stops deploy-web.yml, which runs these jobs first.
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Web tests (${{ matrix.crate }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        crate: [core, ledger]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: web/${{ matrix.crate }}
+      - name: cargo test
+        working-directory: web/${{ matrix.crate }}
+        run: cargo test --locked
+
+  browser:
+    name: Web app compiles for browsers
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      WASI_SDK_URL: https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-25/wasi-sdk-25.0-x86_64-linux.tar.gz
+      WASI_SDK_SHA256: 52640dde13599bf127a95499e61d6d640256119456d1af8897ab6725bcf3d89c
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the browser target and wasi-sdk
+        run: |
+          rustup target add wasm32-unknown-unknown
+          curl -sSfL "$WASI_SDK_URL" -o "$RUNNER_TEMP/wasi-sdk.tar.gz"
+          echo "$WASI_SDK_SHA256  $RUNNER_TEMP/wasi-sdk.tar.gz" | sha256sum -c
+          mkdir "$RUNNER_TEMP/wasi-sdk"
+          tar xzf "$RUNNER_TEMP/wasi-sdk.tar.gz" -C "$RUNNER_TEMP/wasi-sdk" --strip-components=1
+          echo "WASI_SDK=$RUNNER_TEMP/wasi-sdk" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: web/app
+      - name: Browser files, clock and dialogs (web/platform)
+        run: cargo test --locked -p liana-web-std
+      - name: cargo check for browsers
+        working-directory: web/app
+        run: |
+          . ../scripts/wasm-web-env.sh
+          cargo check --locked --target wasm32-unknown-unknown

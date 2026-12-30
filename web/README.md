@@ -6,15 +6,16 @@ It is Liana's own desktop GUI (`liana-gui`) and daemon (`lianad`), built for Web
 **Rule for this fork:** building, checking and broadcasting transactions, descriptors, coin
 selection, recovery paths and every screen come unchanged from upstream. What is new is the
 platform glue a browser needs: storage, a worker for the daemon, a Bitcoin backend reading your
-own node, and input bridges. Upstream files are only touched with small `cfg(target_arch =
-"wasm32")` shims (listed below), so the fork can be rebased on upstream and pick up its fixes.
+own node, and input bridges. It lives in files that upstream doesn't have. Upstream's own files are
+left as they are wherever possible, so that upstream's changes merge without conflicts: see
+"Staying in sync with upstream" below.
 
 ## How it fits together
 
 ```
 Browser tab
 ├── liana-gui (web/app)               Liana's screens, iced on WebGL2
-│   ├── compat (liana-gui/src/compat.rs)   files in localStorage, timers, downloads, file picker
+│   ├── web/platform, web/app/patches   files in localStorage, timers, downloads, file picker
 │   ├── daemon/web.rs                   lianad's API, as JSON-RPC to the worker
 │   ├── textbridge                      phone keyboard, copy and paste
 │   └── hw::web + web/ledger            Ledger over WebUSB, through async-hwi's Ledger code
@@ -30,7 +31,8 @@ Browser tab
 | `core/` | `liana-web-core`: upstream `lianad` through its `embed` feature, as a WebAssembly module for the worker, and the compact block filters backend. |
 | `ledger/` | Ledger over WebUSB: the USB transport for Ledger's own Bitcoin client (the same client desktop Liana uses through `async-hwi`). |
 | `scripts/gdrive-token.js` | Server side of the Google Drive backup sign-in (nginx njs), see below. |
-| `app/patches/` | Two third-party crates patched for browsers, used by the web build only: `window_clipboard` (iced's clipboard, browser backend added) and `async-hwi` (its Ledger code without the native USB parts). |
+| `platform/` | What stands in for `std` (files, clock) and `async_trait` in the browser build of Liana's crates. |
+| `app/patches/` | Third-party crates replaced or patched for browsers, used by the web build only: `window_clipboard` (iced's clipboard, browser backend added), `async-hwi` (its Ledger code without the native USB parts), and small stand-ins for `tokio`'s files, timers and tasks, `rfd` (downloads and the file picker), `open`, `dirs`, `fs2` and `async-fd-lock`. |
 | `ui/` | The first UI spike (sample data). Superseded by `app/`. |
 | `scripts/` | Build and test helpers. |
 | `BACKUP.md` | Design of the automatic encrypted backup to Google Drive and iCloud. |
@@ -96,7 +98,7 @@ or as a download. The backup button reminds them when a wallet changed since the
 the restore entry opens the file picker. No setup is needed; `LIANA_ICLOUD_BACKUP` in `build.sh`
 limits it to iPhones and iPads (`ios`) or turns it off (`off`). Details in `BACKUP.md`.
 
-- `liana-gui/src/app/cloud_backup.rs` makes the backup at most once a minute while a wallet is
+- `liana-gui/src/web/cloud_backup.rs` makes the backup at most once a minute while a wallet is
   open, and hands it to the page only when it changed.
 - `app/static/cloud.js` signs in, encrypts and uploads; `app/static/gdrive-callback.*` is the page
   Google sends the user back to. Only the `drive.file` scope is asked: Liana sees the files it
@@ -131,38 +133,66 @@ Setup, once:
   yet.
 - **Hot keys** are disabled in browsers: the seed would sit in browser storage.
 
-## Upstream files touched
+## Staying in sync with upstream
 
-None of these change desktop behaviour. Most are one-line swaps of `std`/`tokio` file and time
-APIs for `liana_gui::compat`, which re-exports them on desktop.
+Git conflicts come from lines that both sides edited, or that sit right next to each other. So:
 
-- `liana`: `Cargo.toml` (web-time for browsers), `src/random.rs` (browser clock for extra
-  entropy; the main entropy still comes from getrandom).
-- `lianad`: `Cargo.toml` (`embed` feature, Electrum client native only), `src/embed.rs` (new:
-  the daemon without threads, polled by the caller, and a JSON-RPC entry point), `src/lib.rs`,
-  `src/bitcoin/mod.rs`, `src/jsonrpc/mod.rs`, `src/jsonrpc/server/mod.rs` (cfgs).
-- `liana-connect`: `src/keys/http.rs` (`async_trait(?Send)` on wasm).
-- `liana-gui`:
-  - New: `src/compat.rs` (platform layer), `src/daemon/web.rs` (daemon client for the worker).
-  - `Cargo.toml`: native-only dependencies moved under a target section; browser dependencies.
-  - `src/hw.rs`: Ledger over WebUSB on wasm (`hw::web`), desktop devices native only.
-  - `src/app/mod.rs` and new `src/app/cloud_backup.rs`: Google Drive backup of the open wallet.
-  - `src/installer/message.rs`, `src/installer/view/mod.rs`, `src/installer/step/descriptor/mod.rs`:
-    the separate restore entry ("Restore from Google Drive", "from iCloud Drive" or both, named by
-    `cloud.js`), which reuses Liana's own backup import.
-  - `src/export.rs`: file access through compat; `get_path` downloads and file picker on wasm.
-  - `src/installer/mod.rs`, `src/launcher.rs`, `src/loader.rs`, `src/app/mod.rs`,
-    `src/app/settings/mod.rs`: compat file, runtime and URL calls; no node setup on wasm.
-  - Installer steps skipped on wasm: node choice (`step/backend.rs`, `step/node/*.rs`) and hot key
-    recovery (`step/mnemonic.rs`); hot key entry hidden (`step/descriptor/editor/key.rs`).
-  - `async_trait(?Send)` on wasm and compat `Instant`/runtime/fs in: `app/cache.rs`,
-    `app/config.rs`, `app/state/export.rs`, `app/state/mod.rs`, `app/state/spend/step.rs`,
-    `app/view/fiat.rs`, `app/wallet.rs`, `daemon/client/*.rs`, `daemon/embedded.rs`,
-    `daemon/mod.rs`, `delete.rs`, `dir.rs`, `download.rs`, `gui/*.rs`, `installer/decrypt.rs`,
-    `node/bitcoind.rs`, `services/**`, `utils/*.rs`, `lib.rs`.
+1. **Don't edit upstream's lines to make them work in browsers. Replace what they call.** In the
+   browser build, `liana`, `lianad` and `liana-gui` get `platform/std` under the name `std` and
+   `platform/async-trait` under the name `async_trait` (`extern crate .. as ..` at the end of their
+   `lib.rs`), and `app/Cargo.toml` replaces `tokio`, `rfd`, `open`, `dirs`, `fs2`, `async-fd-lock`
+   and `async-hwi`. Upstream's `std::fs::read`, `Instant::now` or `tokio::spawn`, including those in
+   code that upstream has yet to write, then work as they are. When something is missing, add it
+   there.
+2. **New code goes in files that upstream doesn't have**: `liana-gui/src/web.rs` and `web/`,
+   `liana-gui/src/daemon/web.rs`, `lianad/src/embed.rs`, and everything in `web/`.
+3. **Where upstream's code has to call it, add lines between upstream's**, under
+   `#[cfg(target_arch = "wasm32")]`, away from places where upstream keeps adding (the end of
+   lists and enums, import blocks). In `Cargo.toml` and `lib.rs`, at the very end of the file.
+
+To sync, use "Sync fork" on GitHub, or merge upstream's `master` in a branch. **Merge the pull
+request with "Create a merge commit"**: with a squash or a rebase, git forgets that upstream's
+commits were merged, and the next sync conflicts on all of them again. `.github/workflows/web.yml`
+then says whether the browser version still compiles.
+
+What can still conflict or break:
+
+- `Cargo.lock`, when both sides add packages. Take upstream's, then run `cargo metadata` to have the
+  fork's added back.
+- `web/app/Cargo.toml` repeats the revisions of `iced` and `iced_aw` from upstream's `Cargo.toml`,
+  and the versions of the crates it replaces: when upstream changes those, change them here too
+  (cargo warns "patch was not used in the crate graph").
+- `Path::exists`, `is_file` and `canonicalize` can't be replaced: they compile and always fail in
+  browsers. Upstream code that needs them there has to call `crate::web::path_exists` and the like.
+- The lines below.
+
+Lines changed in upstream's files (none changes desktop behaviour):
+
+- `liana-gui`: `path_exists` and `canonicalize` for the methods of `Path` in `dir.rs`, `export.rs`,
+  `launcher.rs`, `installer/mod.rs` and `app/settings/mod.rs`; `Send` bounds in
+  `utils/subscription.rs`; Electrum's import in `installer/step/node/electrum.rs`.
+- `lianad`: `Cargo.toml` (`embed` feature, Electrum client native only), and the `cfg`s that go with
+  them in `src/lib.rs`, `src/jsonrpc/mod.rs` and `src/jsonrpc/server/mod.rs`.
+
+Lines only added to upstream's files:
+
+- `Cargo.toml` and `src/lib.rs` of `liana`, `lianad`, `liana-connect` and `liana-gui`: rule 1.
+- `liana-gui/src/hw.rs`: Ledger over WebUSB (`web/hw.rs`) in place of the USB devices.
+- `liana-gui/src/daemon/mod.rs`: the daemon client for the worker.
+- `liana-gui/src/app/mod.rs`: keeps the open wallet's cloud backup up to date.
+- `liana-gui/src/installer/`: the restore from a cloud backup (`message.rs`, `view/mod.rs`,
+  `step/descriptor/mod.rs`); steps skipped (`step/backend.rs`, `step/node/*.rs`: the node is the
+  one served with the page; `step/mnemonic.rs`, `step/descriptor/editor/key.rs`: no hot keys); no
+  daemon check (`mod.rs`).
+- `liana-gui/src/node/bitcoind.rs`, `lianad/src/bitcoin/mod.rs`: native-only parts.
+
+Hot keys are also refused below the screens: `platform/std` doesn't write the files that Liana keeps
+seeds in, so no change of upstream's can put one in the browser's storage. Nor does it write logs,
+which would fill it up.
 
 Check after changes: `cargo clippy -p liana-gui --all-targets -- -D warnings`, `cargo test -p
-liana-gui`, `cargo test -p lianad`, and in `web/core`, `cargo test`.
+liana-gui`, `cargo test -p lianad`, `cargo test -p liana-web-std`, in `web/core`, `cargo test`, and in
+`web/app`, `cargo check --target wasm32-unknown-unknown` (with `. ../scripts/wasm-web-env.sh`).
 
 ## Build
 

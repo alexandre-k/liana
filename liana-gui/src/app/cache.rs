@@ -1,4 +1,3 @@
-use crate::compat::time::Instant;
 use crate::{
     daemon::{
         model::{Coin, ListCoinsResult},
@@ -14,7 +13,7 @@ use crate::{
 use iced::Size;
 use liana::miniscript::bitcoin::Network;
 use lianad::commands::CoinStatus;
-use std::{cell::Cell, sync::Arc};
+use std::{cell::Cell, sync::Arc, time::Instant};
 
 #[derive(Debug, Clone)]
 pub struct Cache {
@@ -77,7 +76,7 @@ pub struct DaemonCache {
     pub sync_progress: f64,
     /// The most recent `last_poll_timestamp`.
     pub last_poll_timestamp: Option<u32>,
-    pub last_tick: crate::compat::time::Instant,
+    pub last_tick: std::time::Instant,
 }
 
 /// only used for tests.

@@ -1,6 +1,6 @@
 [package]
 name = "liana"
-version = "16.0.0"
+version = "17.0.0"
 authors = ["Antoine Poinsot <darosior@protonmail.com>"]
 edition = "2018"
 repository = "https://github.com/wizardsardine/liana"
@@ -39,10 +39,9 @@ rdrand = { workspace = true }
 [target.'cfg(target_arch = "x86_64")'.dependencies]
 rdrand = { workspace = true }
 
-# Browsers (wasm32-unknown-unknown) have no std clock: the timestamp in the contextual data
-# comes from the JavaScript clock there.
-[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
-web-time = "1"
-
 [dev-dependencies]
 serde_json = { workspace = true }
+
+# Browsers: see the end of src/lib.rs.
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+liana-web-std = { path = "../web/platform/std" }

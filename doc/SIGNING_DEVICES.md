@@ -5,6 +5,9 @@ Documentation related to signing devices. It is required signers support Miniscr
 The connection to the signing devices is implemented in [another
 repository](https://github.com/wizardsardine/async-hwi).
 
+A signing device that is never connected and exchanges QR codes instead is covered by
+[QR_EXCHANGE.md](QR_EXCHANGE.md).
+
 
 ## [Specter DIY](https://github.com/cryptoadvance/specter-diy)
 
@@ -14,8 +17,12 @@ For use in Taproot descriptors you should use version 1.9.0 or higher.
 
 ## [Ledger](https://github.com/LedgerHQ/app-bitcoin-new)
 
-The Bitcoin application is supported for use in P2WSH descriptors starting with version 2.1.0. It is
-supported for use in Taproot descriptors starting with version 2.2.1.
+The Bitcoin application is supported for use in P2WSH and Taproot descriptors starting with version
+2.6.0.
+
+Version 2.2.10 is also accepted: it is the last version available on end-of-life Ledger devices,
+which no longer receive updates. Liana warns before signing with such a device and you should plan
+to replace it. Any other version older than 2.6.0 is refused.
 
 ## [BitBox02](https://github.com/digitalbitbox/bitbox02-firmware)
 

@@ -6,18 +6,15 @@ use std::{
 
 use crate::{
     app::{settings, wallet::Wallet},
+    device::Device,
     dir::LianaDirectory,
 };
-#[cfg(target_arch = "wasm32")]
-use async_hwi::ledger;
-#[cfg(not(target_arch = "wasm32"))]
 use async_hwi::{
     bitbox::{api::runtime, BitBox02, PairingBitbox02},
     coldcard,
     jade::{self, Jade},
-    ledger, specter,
+    ledger, specter, DeviceKind, Error as HWIError, Version, HWI,
 };
-use async_hwi::{DeviceKind, Error as HWIError, Version, HWI};
 use iced::futures::{SinkExt, Stream};
 use liana::miniscript::bitcoin::{bip32::Fingerprint, hashes::hex::FromHex, Network};
 use serde::{Deserialize, Serialize};
@@ -60,9 +57,7 @@ pub enum HardwareWallet {
 }
 
 pub enum LockedDevice {
-    #[cfg(not(target_arch = "wasm32"))]
     BitBox02(Box<PairingBitbox02<runtime::TokioRuntime>>),
-    #[cfg(not(target_arch = "wasm32"))]
     Jade(Jade<jade::SerialTransport>),
 }
 
@@ -119,6 +114,13 @@ impl HardwareWallet {
     pub fn is_supported(&self) -> bool {
         matches!(self, Self::Supported { .. })
     }
+
+    pub fn is_end_of_life_ledger(&self) -> bool {
+        match self {
+            Self::Supported { kind, version, .. } => is_end_of_life_ledger(kind, version.as_ref()),
+            _ => false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -149,6 +151,28 @@ pub enum HardwareWalletMessage {
     Error(String),
     List(ConnectedList),
     Unlocked(String, Result<HardwareWallet, async_hwi::Error>),
+}
+
+impl HardwareWalletMessage {
+    /// The supported devices this message reports as connected or unlocked.
+    pub fn seen_devices(&self) -> Vec<Device> {
+        let seen: Vec<&HardwareWallet> = match self {
+            Self::List(list) => list.new.iter().collect(),
+            Self::Unlocked(_, Ok(hw)) => vec![hw],
+            Self::Unlocked(_, Err(_)) | Self::Error(_) => Vec::new(),
+        };
+        seen.into_iter()
+            .filter_map(|hw| match hw {
+                HardwareWallet::Supported {
+                    kind,
+                    fingerprint,
+                    version,
+                    ..
+                } => Some(Device::from_usb(*kind, *fingerprint, version.as_ref())),
+                HardwareWallet::Unsupported { .. } | HardwareWallet::Locked { .. } => None,
+            })
+            .collect()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -240,7 +264,6 @@ impl HardwareWallets {
                         HardwareWallet::Locked { device, id, .. } => {
                             match device.lock().unwrap().take() {
                                 None => {}
-                                #[cfg(not(target_arch = "wasm32"))]
                                 Some(LockedDevice::BitBox02(bb)) => {
                                     let id = id.to_string();
                                     let network = self.network;
@@ -255,7 +278,6 @@ impl HardwareWallets {
                                         |(id, res)| HardwareWalletMessage::Unlocked(id, res),
                                     ));
                                 }
-                                #[cfg(not(target_arch = "wasm32"))]
                                 Some(LockedDevice::Jade(device)) => {
                                     let id = id.clone();
                                     let id_cloned = id.clone();
@@ -329,7 +351,6 @@ impl HardwareWallets {
                 keys_aliases: self.aliases.clone(),
                 wallet: self.wallet.clone(),
                 connected_supported_hws: Vec::new(),
-                #[cfg(not(target_arch = "wasm32"))]
                 api: None,
                 datadir_path: self.datadir_path.clone(),
             }),
@@ -337,7 +358,6 @@ impl HardwareWallets {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 async fn unlock_bitbox(
     id: String,
     network: Network,
@@ -389,128 +409,16 @@ struct State {
     keys_aliases: HashMap<Fingerprint, String>,
     wallet: Option<Arc<Wallet>>,
     connected_supported_hws: Vec<String>,
-    #[cfg(not(target_arch = "wasm32"))]
     api: Option<ledger::HidApi>,
     datadir_path: LianaDirectory,
 }
 
-/// Browsers list no USB devices here: the web front end adds WebUSB devices itself.
-/// Browsers: Ledger devices over WebUSB, provided by the web front end (see web/app). The
-/// devices themselves are handled by the same code as on desktop (`handle_ledger_device`).
+/// Browsers list no USB devices: theirs come from WebUSB.
 #[cfg(target_arch = "wasm32")]
-pub mod web {
-    use std::{cell::RefCell, rc::Rc};
-
-    use iced::futures::future::LocalBoxFuture;
-    use ledger_bitcoin_client::apdu::{APDUCommand, StatusWord};
-
-    /// A Ledger transport (WebUSB).
-    pub type Transport = Box<dyn async_hwi::ledger::Transport<Error = String> + Send + Sync>;
-
-    pub struct BoxedTransport(pub Transport);
-
-    #[async_trait::async_trait]
-    impl async_hwi::ledger::Transport for BoxedTransport {
-        type Error = String;
-        async fn exchange(&self, cmd: &APDUCommand) -> Result<(StatusWord, Vec<u8>), String> {
-            self.0.exchange(cmd).await
-        }
-    }
-
-    /// Where Ledger devices come from in the browser.
-    pub trait LedgerSource {
-        /// Ids of the devices plugged in that the site may use.
-        fn list(&self) -> LocalBoxFuture<'static, Vec<String>>;
-        /// Open the device with this id.
-        fn open(&self, id: String) -> LocalBoxFuture<'static, Result<BoxedTransport, String>>;
-    }
-
-    thread_local! {
-        static SOURCE: RefCell<Option<Rc<dyn LedgerSource>>> = const { RefCell::new(None) };
-    }
-
-    pub fn set_ledger_source(source: impl LedgerSource + 'static) {
-        SOURCE.with(|s| *s.borrow_mut() = Some(Rc::new(source)));
-    }
-
-    pub(super) fn source() -> Option<Rc<dyn LedgerSource>> {
-        SOURCE.with(|s| s.borrow().clone())
-    }
-}
-
+#[path = "web/hw.rs"]
+pub mod web;
 #[cfg(target_arch = "wasm32")]
-fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
-    type Sender = iced::futures::channel::mpsc::Sender<HardwareWalletMessage>;
-    iced::stream::channel(100, move |mut output: Sender| async move {
-        loop {
-            crate::compat::sleep(std::time::Duration::from_secs(2)).await;
-            let Some(source) = web::source() else {
-                continue;
-            };
-            let mut hws: Vec<HardwareWallet> = Vec::new();
-            let mut still: Vec<String> = Vec::new();
-            for id in source.list().await {
-                if state.connected_supported_hws.contains(&id) {
-                    still.push(id);
-                    continue;
-                }
-                match source.open(id.clone()).await {
-                    Ok(transport) => match handle_ledger_device(
-                        id,
-                        ledger::Ledger::new(transport),
-                        state.wallet.as_ref().map(|w| w.as_ref()),
-                        &state.keys_aliases,
-                    )
-                    .await
-                    {
-                        Ok(hw) => hws.push(hw),
-                        Err(e) => warn!("{:?}", e),
-                    },
-                    Err(e) => debug!("Opening {}: {}", id, e),
-                }
-            }
-
-            // Same as on desktop, below.
-            if let Some(wallet) = &state.wallet {
-                let wallet_keys = wallet.descriptor_keys();
-                for hw in &mut hws {
-                    if let HardwareWallet::Supported {
-                        fingerprint,
-                        id,
-                        kind,
-                        version,
-                        ..
-                    } = &hw
-                    {
-                        if !wallet_keys.contains(fingerprint) {
-                            *hw = HardwareWallet::Unsupported {
-                                id: id.clone(),
-                                kind: *kind,
-                                version: version.clone(),
-                                reason: UnsupportedReason::NotPartOfWallet(*fingerprint),
-                            };
-                        }
-                    }
-                }
-            }
-            state.connected_supported_hws = still
-                .iter()
-                .chain(hws.iter().filter_map(|hw| match hw {
-                    HardwareWallet::Locked { id, .. } => Some(id),
-                    HardwareWallet::Supported { id, .. } => Some(id),
-                    HardwareWallet::Unsupported { .. } => None,
-                }))
-                .cloned()
-                .collect();
-            let _ = output
-                .send(HardwareWalletMessage::List(ConnectedList {
-                    new: hws,
-                    still,
-                }))
-                .await;
-        }
-    })
-}
+use web::refresh;
 
 #[cfg(not(target_arch = "wasm32"))]
 fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
@@ -518,7 +426,7 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
     iced::stream::channel(100, move |mut output: Sender| async move {
         loop {
             let api = if let Some(api) = &mut state.api {
-                crate::compat::sleep(std::time::Duration::from_secs(2)).await;
+                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
                 if let Err(e) = api.refresh_devices() {
                     let _ = output
                         .send(HardwareWalletMessage::Error(e.to_string()))
@@ -855,39 +763,38 @@ async fn handle_ledger_device<'a, T: async_hwi::ledger::Transport + Sync + Send 
         device.get_version().await,
     ) {
         (Ok(fingerprint), Ok(version)) => {
-            if ledger_version_supported(&version) {
-                let mut registered = false;
-                if let Some(w) = &wallet {
-                    if let Some(cfg) = w
-                        .hardware_wallets
-                        .iter()
-                        .find(|cfg| cfg.fingerprint == fingerprint)
-                    {
-                        device = device
-                            .with_wallet(&w.name, &w.main_descriptor.to_string(), Some(cfg.token()))
-                            .expect("Configuration must be correct");
-                        registered = true;
-                    }
-                }
-                Ok(HardwareWallet::Supported {
-                    id,
-                    kind: device.device_kind(),
-                    fingerprint,
-                    device: Arc::new(device),
-                    version: Some(version),
-                    registered: Some(registered),
-                    alias: keys_aliases.get(&fingerprint).cloned(),
-                })
-            } else {
-                Ok(HardwareWallet::Unsupported {
+            if !ledger_version_supported(&version) {
+                return Ok(HardwareWallet::Unsupported {
                     id,
                     kind: device.device_kind(),
                     version: Some(version),
                     reason: UnsupportedReason::Version {
                         minimal_supported_version: LEDGER_MIN_VERSION.to_string(),
                     },
-                })
+                });
             }
+            let mut registered = false;
+            if let Some(w) = &wallet {
+                if let Some(cfg) = w
+                    .hardware_wallets
+                    .iter()
+                    .find(|cfg| cfg.fingerprint == fingerprint)
+                {
+                    device = device
+                        .with_wallet(&w.name, &w.main_descriptor.to_string(), Some(cfg.token()))
+                        .expect("Configuration must be correct");
+                    registered = true;
+                }
+            }
+            Ok(HardwareWallet::Supported {
+                id,
+                kind: device.device_kind(),
+                fingerprint,
+                device: Arc::new(device),
+                version: Some(version),
+                registered: Some(registered),
+                alias: keys_aliases.get(&fingerprint).cloned(),
+            })
         }
         (_, _) => Ok(HardwareWallet::Unsupported {
             id,
@@ -898,7 +805,6 @@ async fn handle_ledger_device<'a, T: async_hwi::ledger::Transport + Sync + Send 
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 async fn handle_jade_device(
     id: String,
     network: Network,
@@ -987,27 +893,40 @@ async fn handle_jade_device(
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 struct AsRefWrap<'a, T> {
     inner: &'a T,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 impl<T> AsRef<T> for AsRefWrap<'_, T> {
     fn as_ref(&self) -> &T {
         self.inner
     }
 }
 
-const LEDGER_MIN_VERSION: Version = Version {
+pub const LEDGER_MIN_VERSION: Version = Version {
     major: 2,
     minor: 6,
     patch: 0,
     prerelease: None,
 };
 
+/// Last version of the Bitcoin application released for end-of-life Ledger devices. It is the
+/// only version older than [`LEDGER_MIN_VERSION`] still allowed, and the user is warned.
+const LEDGER_END_OF_LIFE_VERSION: Version = Version {
+    major: 2,
+    minor: 2,
+    patch: 10,
+    prerelease: None,
+};
+
 fn ledger_version_supported(version: &Version) -> bool {
-    *version >= LEDGER_MIN_VERSION
+    *version >= LEDGER_MIN_VERSION || *version == LEDGER_END_OF_LIFE_VERSION
+}
+
+/// Whether the device is an end-of-life Ledger, stuck on [`LEDGER_END_OF_LIFE_VERSION`].
+pub fn is_end_of_life_ledger(kind: &DeviceKind, version: Option<&Version>) -> bool {
+    matches!(kind, DeviceKind::Ledger | DeviceKind::LedgerSimulator)
+        && version.is_some_and(|v| *v == LEDGER_END_OF_LIFE_VERSION)
 }
 
 // Kind and minimal version of devices supporting tapminiscript.

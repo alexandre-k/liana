@@ -19,9 +19,10 @@ use super::{
 use crate::{
     app::{
         settings::{self, ProviderKey},
+        state::airgap::Message as AirgapMessage,
         view::Close,
     },
-    backup::Backup,
+    backup::bip139::Bip139Backup,
     download::{DownloadError, Progress},
     export::ImportExportMessage,
     hw::HardwareWalletMessage,
@@ -35,6 +36,9 @@ use crate::{
 
 #[derive(Debug, Clone)]
 pub enum Message {
+    /// Browser build: like `ImportBackup`, from the cloud drive instead of a local file.
+    #[cfg(target_arch = "wasm32")]
+    ImportBackupFromCloud,
     UserActionDone(bool),
     Exit(Box<settings::WalletSettings>, Option<Bitcoind>),
     Clipboard(String),
@@ -50,6 +54,7 @@ pub enum Message {
     Installed(settings::WalletId, Result<settings::WalletSettings, Error>),
     CreateTaprootDescriptor(bool),
     ShowDescriptorTypeOptions(bool),
+    ShowShareXpubsOptions(bool),
     SelectDescriptorTemplate(context::DescriptorTemplate),
     SelectBackend(SelectBackend),
     ImportRemoteWallet(ImportRemoteWallet),
@@ -73,15 +78,14 @@ pub enum Message {
     ExportXpub(String),
     ImportExport(ImportExportMessage),
     ImportBackup,
-    /// Browser build: like `ImportBackup`, from the cloud drive instead of a local file.
-    #[cfg(target_arch = "wasm32")]
-    ImportBackupFromCloud,
-    WalletFromBackup((HashMap<Fingerprint, settings::KeySetting>, Backup)),
+    WalletFromBackup((HashMap<Fingerprint, settings::KeySetting>, Bip139Backup)),
     WalletAliasEdited(String),
     LanguageEdited(SupportedLocale),
     SelectAccount(Fingerprint, ChildNumber),
     OpenUrl(String),
     SelectKeySource(SelectKeySourceMessage),
+    Airgap(AirgapMessage),
+    SelectAirgappedSigner(Fingerprint),
     EditKeyAlias(EditKeyAliasMessage),
     Decrypt(Decrypt),
     None,

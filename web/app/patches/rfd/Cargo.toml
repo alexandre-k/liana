@@ -1,0 +1,10 @@
+# rfd for browsers: file dialogs become downloads and the file picker.
+# Used through [patch.crates-io] in web/app/Cargo.toml only: desktop Liana is unaffected.
+[package]
+name = "rfd"
+version = "0.15.2"
+edition = "2021"
+publish = false
+
+[dependencies]
+liana-web-std = { path = "../../../platform/std" }

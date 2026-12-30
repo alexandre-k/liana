@@ -40,6 +40,9 @@ use crate::{
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use hidapi::{DeviceInfo, HidApi};
+/// Browsers have no hidapi.
+#[cfg(target_arch = "wasm32")]
+pub enum HidApi {}
 pub use ledger_bitcoin_client::async_client::Transport;
 
 #[derive(Default)]

@@ -4,16 +4,42 @@ use async_hwi::{DeviceKind, Version};
 use liana::{descriptors::LianaDescriptor, miniscript::bitcoin::bip32::Fingerprint};
 use liana_ui::{
     component::{
-        button::EntryWidth,
+        button::{self, EntryWidth},
         list::{self, DeviceStatus},
+        text::new::small_caption,
     },
+    icon,
+    spacing::HSpacing,
+    theme,
     widget::*,
 };
 
 use crate::{
-    hw::{is_compatible_with_tapminiscript, HardwareWallet, UnsupportedReason},
+    hw::{
+        is_compatible_with_tapminiscript, is_end_of_life_ledger, HardwareWallet, UnsupportedReason,
+    },
     t,
 };
+
+/// Warning shown along a list of devices when one of them is an end-of-life Ledger, with a link
+/// to the Ledger documentation.
+pub fn end_of_life_ledger_notice<'a, M: Clone + 'static>(
+    hws: &[HardwareWallet],
+    open_docs: M,
+) -> Option<Element<'a, M>> {
+    hws.iter()
+        .any(HardwareWallet::is_end_of_life_ledger)
+        .then(|| {
+            iced::widget::row![
+                icon::warning_icon().style(theme::text::warning),
+                small_caption(t!("hw-ledger-end-of-life")).style(theme::text::warning),
+                button::subtle_link_small(t!("common-learn-more"), Some(open_docs)),
+            ]
+            .spacing(HSpacing::XS)
+            .align_y(iced::Alignment::Center)
+            .into()
+        })
+}
 
 /// What workflow is asking for a hardware-wallet row, and what state it's in.
 pub enum HwRowMode<'a> {
@@ -53,7 +79,7 @@ where
         ..
     } = hw
     else {
-        return unusable_device_entry(hw);
+        return unusable_device_entry(hw, EntryWidth::Standard);
     };
 
     let unrelated = match &mode {
@@ -77,6 +103,7 @@ where
             can_sign,
         } => signing_entry(
             kind,
+            is_end_of_life_ledger(kind, version.as_ref()),
             fingerprint,
             alias.as_ref(),
             *registered,
@@ -109,7 +136,10 @@ where
 
 /// Render an entry for a device that cannot be used as-is (unsupported, locked).
 /// Callers must have ruled out `Supported` already.
-pub fn unusable_device_entry<M: 'static + Clone>(hw: &HardwareWallet) -> Element<'static, M> {
+pub fn unusable_device_entry<M: 'static + Clone>(
+    hw: &HardwareWallet,
+    width: EntryWidth,
+) -> Element<'static, M> {
     let (fingerprint, kind, status) = match hw {
         HardwareWallet::Supported { .. } => {
             unreachable!("unusable_device_entry called with a Supported device")
@@ -138,12 +168,13 @@ pub fn unusable_device_entry<M: 'static + Clone>(hw: &HardwareWallet) -> Element
             DeviceStatus::Locked(pairing_code.clone()),
         ),
     };
-    device_list_row(fingerprint, Some(kind), None::<&str>, status, None)
+    device_list_row(fingerprint, Some(kind), None::<&str>, status, width, None)
 }
 
 #[allow(clippy::too_many_arguments)]
 fn signing_entry<'a, M: Clone + 'static>(
     kind: &'a DeviceKind,
+    end_of_life: bool,
     fingerprint: &'a Fingerprint,
     alias: Option<&'a String>,
     registered: Option<bool>,
@@ -164,6 +195,12 @@ fn signing_entry<'a, M: Clone + 'static>(
         )
     } else if !can_sign {
         (None, DeviceStatus::NotInPath, None)
+    } else if end_of_life {
+        (
+            alias,
+            DeviceStatus::Warning(t!("hw-ledger-end-of-life")),
+            select_msg,
+        )
     } else {
         (alias, DeviceStatus::None, select_msg)
     };
@@ -172,6 +209,7 @@ fn signing_entry<'a, M: Clone + 'static>(
         Some(kind),
         alias,
         status,
+        EntryWidth::Standard,
         on_press,
     )
 }
@@ -214,6 +252,7 @@ fn registration_entry<'a, M: Clone + 'static>(
         Some(kind),
         alias,
         status,
+        EntryWidth::Standard,
         on_press,
     )
 }
@@ -223,6 +262,7 @@ fn device_list_row<'a, M, F, K, A>(
     kind: Option<K>,
     alias: Option<A>,
     status: DeviceStatus,
+    width: EntryWidth,
     on_press: Option<M>,
 ) -> Element<'a, M>
 where
@@ -243,5 +283,5 @@ where
         (None, None) => None,
     };
 
-    list::entry_device_list(title, subtitle, status, EntryWidth::Standard, on_press)
+    list::entry_device_list(title, subtitle, status, width, on_press)
 }

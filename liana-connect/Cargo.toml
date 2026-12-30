@@ -1,6 +1,6 @@
 [package]
 name = "liana-connect"
-version = "16.0.0"
+version = "17.0.0"
 authors = ["Pyth <pythcoiner@proton.me>"]
 edition = "2021"
 repository = "https://github.com/wizardsardine/liana"
@@ -25,3 +25,8 @@ serde_json = { workspace = true }
 tracing = { workspace = true }
 tungstenite = { workspace = true }
 uuid = { workspace = true , features = ["serde", "v4"]}
+
+# Browsers: see the end of src/lib.rs.
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+liana-web-std = { path = "../web/platform/std" }
+liana-web-async-trait = { path = "../web/platform/async-trait" }

@@ -75,7 +75,7 @@ impl WebApp {
     }
 }
 
-/// Root of the browser's virtual file system (see `liana_gui::compat`).
+/// Root of the browser's virtual file system (see web/platform/std).
 const DATADIR: &str = "/liana";
 
 /// Liana's screens are laid out for desktop windows. On phones, draw them a bit smaller so that

@@ -1,8 +1,7 @@
 #![allow(clippy::result_large_err)]
 
+pub mod buy;
 pub mod cache;
-#[cfg(target_arch = "wasm32")]
-mod cloud_backup;
 pub mod config;
 pub mod menu;
 pub mod message;
@@ -13,13 +12,13 @@ pub mod wallet;
 
 mod error;
 
-use crate::compat::std_fs::OpenOptions;
+use std::fs::OpenOptions;
 use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::compat::runtime::Handle;
 use iced::{clipboard, widget::operation, Subscription, Task};
+use tokio::runtime::Handle;
 use tracing::{error, info, warn};
 
 pub use liana::miniscript::bitcoin;
@@ -44,9 +43,11 @@ use crate::{
         menu::Menu,
         message::FiatMessage,
         settings::{LianaSettings, SettingsTrait, SettingsUI, WalletId},
+        state::settings::wallet::{record_devices, DeviceStore},
         wallet::Wallet,
     },
     daemon::{embedded::EmbeddedDaemon, Daemon, DaemonBackend, DaemonError},
+    device::Device,
     dir::LianaDirectory,
     node::{bitcoind::Bitcoind, NodeType},
 };
@@ -167,12 +168,9 @@ pub struct App<S: SettingsTrait = LianaSettings> {
     wallet: Arc<Wallet>,
     daemon: Arc<dyn Daemon + Sync + Send>,
     internal_bitcoind: Option<Bitcoind>,
+    backend_devices: bool,
 
     panels: Panels<S>,
-
-    /// Browser build: needed for the cloud drive backup (see `cloud_backup`).
-    #[cfg(target_arch = "wasm32")]
-    config: Arc<Config>,
 }
 
 /// Type alias for the standard Liana application.
@@ -223,11 +221,50 @@ impl<S: SettingsTrait> App<S> {
                 daemon,
                 wallet,
                 internal_bitcoind,
-                #[cfg(target_arch = "wasm32")]
-                config,
+                backend_devices: false,
             },
             cmd,
         )
+    }
+
+    /// Records the signing devices in the remote backend settings, not in the settings file.
+    pub fn with_backend_devices(mut self) -> Self {
+        self.backend_devices = true;
+        self
+    }
+
+    fn device_store(&self) -> DeviceStore {
+        if self.backend_devices {
+            DeviceStore::Backend(self.daemon.clone())
+        } else {
+            DeviceStore::SettingsFile(self.cache.datadir_path.clone(), self.cache.network)
+        }
+    }
+
+    /// Records the devices just seen in the settings, and those of the wallet in the wallet.
+    fn record_devices(&mut self, seen: Vec<Device>) -> Task<Message> {
+        if seen.is_empty() {
+            return Task::none();
+        }
+        let mut wallet = self.wallet.as_ref().clone();
+        let panel = if wallet.record_seen_devices(&seen) {
+            self.wallet = Arc::new(wallet);
+            self.panels.current_mut().update(
+                self.daemon.clone(),
+                &self.cache,
+                Message::DevicesRecorded(self.wallet.clone()),
+            )
+        } else {
+            Task::none()
+        };
+        let store = self.device_store();
+        let record = Task::future(async move {
+            if let Err(e) = record_devices::<S>(store, seen).await {
+                error!("Failed to record the signing devices: {e}");
+            }
+        })
+        .discard();
+        Task::batch([panel, record])
     }
 
     pub fn wallet_id(&self) -> WalletId {
@@ -349,7 +386,7 @@ impl<S: SettingsTrait> App<S> {
     }
 
     pub fn on_tick(&mut self) -> Task<Message> {
-        let tick = crate::compat::time::Instant::now();
+        let tick = std::time::Instant::now();
         let mut tasks =
             vec![self
                 .panels
@@ -497,13 +534,7 @@ impl<S: SettingsTrait> App<S> {
 
     pub fn update(&mut self, message: Message) -> Task<Message> {
         #[cfg(target_arch = "wasm32")]
-        cloud_backup::poke(
-            &self.cache.datadir_path,
-            self.cache.network,
-            &self.config,
-            &self.wallet,
-            &self.daemon,
-        );
+        crate::web::cloud_backup::poke(&self.cache, &self.wallet, &self.daemon);
         match message {
             Message::Fiat(FiatMessage::GetPriceResult(fiat_price, feerate)) => {
                 let feerate_changed = self.cache.feerate_estimate != feerate;
@@ -575,12 +606,17 @@ impl<S: SettingsTrait> App<S> {
                 let res = self.load_daemon_config(self.cache.datadir_path.clone(), *cfg);
                 self.update(Message::DaemonConfigLoaded(res))
             }
-            Message::WalletUpdated(Ok(wallet)) => {
-                self.wallet = wallet.clone();
+            Message::WalletChanged(res) => {
+                let res = res.map(|change| {
+                    let mut wallet = self.wallet.as_ref().clone();
+                    wallet.apply(change);
+                    self.wallet = Arc::new(wallet);
+                    self.wallet.clone()
+                });
                 self.panels.current_mut().update(
                     self.daemon.clone(),
                     &self.cache,
-                    Message::WalletUpdated(Ok(wallet)),
+                    Message::WalletUpdated(res),
                 )
             }
             Message::View(view::Message::Menu(menu)) => Task::batch([
@@ -589,12 +625,20 @@ impl<S: SettingsTrait> App<S> {
                 operation::snap_to(view::DASHBOARD_SCROLLABLE, operation::RelativeOffset::START),
             ]),
             Message::View(view::Message::OpenUrl(url)) => {
-                if let Err(e) = crate::compat::open_url(&url) {
+                if let Err(e) = open::that_detached(&url) {
                     tracing::error!("Error opening '{}': {}", url, e);
                 }
                 Task::none()
             }
             Message::View(view::Message::Clipboard(text)) => clipboard::write(text),
+            Message::HardwareWallets(msg) => Task::batch([
+                self.record_devices(msg.seen_devices()),
+                self.panels.current_mut().update(
+                    self.daemon.clone(),
+                    &self.cache,
+                    Message::HardwareWallets(msg),
+                ),
+            ]),
             Message::RbfChecked(res) => {
                 self.panels.transactions.set_rbf_check(res);
                 Task::none()

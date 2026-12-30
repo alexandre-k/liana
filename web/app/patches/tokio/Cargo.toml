@@ -1,0 +1,33 @@
+# tokio for browsers: tokio itself, plus what it leaves out there and Liana uses (files, timers,
+# tasks on the browser's event loop). The features that tokio refuses on wasm32 are accepted and do
+# nothing, so that upstream's Cargo.toml files need no browser variant.
+# Used through [patch.crates-io] in web/app/Cargo.toml only: desktop Liana is unaffected.
+[package]
+name = "tokio"
+version = "1.43.0"
+edition = "2021"
+publish = false
+
+[features]
+default = []
+full = []
+fs = []
+io-util = []
+io-std = []
+macros = []
+net = []
+parking_lot = []
+process = []
+rt = []
+rt-multi-thread = []
+signal = []
+sync = []
+test-util = []
+time = []
+
+[dependencies]
+upstream = { package = "tokio", git = "https://github.com/tokio-rs/tokio", tag = "tokio-1.43.0", features = ["sync", "macros", "rt", "io-util"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+futures-channel = "0.3"
+js-sys = "0.3.106"
+liana-web-std = { path = "../../../platform/std" }

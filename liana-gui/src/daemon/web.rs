@@ -86,7 +86,7 @@ impl EmbeddedDaemon {
         let toml = toml::to_string(&config).map_err(|e| DaemonError::Unexpected(e.to_string()))?;
         // Post the start request now, so that the worker gets it before any other call.
         let answer = send(WorkerCall::Start, toml);
-        wasm_bindgen_futures::spawn_local(async move {
+        tokio::spawn(async move {
             if let Err(e) = answer.await {
                 tracing::error!("Failed to start the daemon: {}", e);
             }

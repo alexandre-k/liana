@@ -1,19 +1,16 @@
 //! Browser build only: keep the open wallet's backup synced to a cloud drive.
 //!
 //! The backup is the one of Settings > Import/export > Export wallet, made by the same upstream
-//! code (`Backup::from_app`). This module only decides when to make it, and hands it to the
+//! code (`export::app_backup`). This module only decides when to make it, and hands it to the
 //! page's cloud drive bridge (`window.lianaCloud`, web/app/static/cloud.js), which uploads it.
 
-use std::{cell::RefCell, collections::HashMap, sync::Arc};
+use std::{cell::RefCell, collections::HashMap, sync::Arc, time::Instant};
 
-use liana::miniscript::bitcoin::Network;
-
+use super::browser_files;
 use crate::{
-    app::{wallet::Wallet, Config},
-    backup::Backup,
-    compat::{browser_files, task, time::Instant},
+    app::{cache::Cache, wallet::Wallet},
     daemon::Daemon,
-    dir::LianaDirectory,
+    export::app_backup,
 };
 
 /// At most one backup per wallet in this interval.
@@ -33,13 +30,7 @@ thread_local! {
 
 /// Called on every update of an open wallet. Makes a new backup when the last one is older than
 /// [`INTERVAL`], and hands it over if it changed.
-pub fn poke(
-    datadir: &LianaDirectory,
-    network: Network,
-    config: &Arc<Config>,
-    wallet: &Arc<Wallet>,
-    daemon: &Arc<dyn Daemon + Sync + Send>,
-) {
+pub fn poke(cache: &Cache, wallet: &Arc<Wallet>, daemon: &Arc<dyn Daemon + Sync + Send>) {
     if !browser_files::cloud_available() {
         return;
     }
@@ -57,13 +48,9 @@ pub fn poke(
     if !due {
         return;
     }
-    let (datadir, config, wallet, daemon) = (
-        datadir.clone(),
-        config.clone(),
-        wallet.clone(),
-        daemon.clone(),
-    );
-    task::spawn(async move {
+    let network = cache.network;
+    let (datadir, wallet, daemon) = (cache.datadir_path.clone(), wallet.clone(), daemon.clone());
+    tokio::spawn(async move {
         let name = wallet
             .alias
             .clone()
@@ -71,18 +58,16 @@ pub fn poke(
             .unwrap_or_else(|| wallet.name.clone());
         // Backup progress messages are not shown anywhere.
         let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
-        let backup = Backup::from_app(datadir, network, config, wallet, daemon, &sender).await;
-        let json = backup.and_then(|backup| {
-            let undated = Backup {
-                date: None,
-                ..backup.clone()
-            };
-            let undated =
-                serde_json::to_string(&undated).map_err(|_| crate::backup::Error::Json)?;
-            let json =
-                serde_json::to_string_pretty(&backup).map_err(|_| crate::backup::Error::Json)?;
-            Ok((undated, json))
-        });
+        let json = app_backup(datadir, network, wallet, daemon, &sender)
+            .await
+            .and_then(|json| {
+                let mut undated: serde_json::Value =
+                    serde_json::from_str(&json).map_err(|_| crate::backup::Error::Json)?;
+                if let Some(backup) = undated.as_object_mut() {
+                    backup.remove("date");
+                }
+                Ok((undated.to_string(), json))
+            });
         STATE.with(|s| {
             let mut s = s.borrow_mut();
             let state = s.entry(id.clone()).or_default();

@@ -1,3 +1,4 @@
+pub mod airgap;
 mod coins;
 pub mod export;
 mod label;
@@ -8,10 +9,9 @@ pub mod settings;
 mod spend;
 mod transactions;
 
-use crate::compat::time::Instant;
 use std::convert::TryInto;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use iced::{Subscription, Task};
 use liana::miniscript::bitcoin::{Amount, OutPoint};
@@ -222,6 +222,8 @@ impl State for Home {
                     self.processing,
                     &self.sync_status,
                     self.rescan_warning,
+                    !self.wallet.hide_buy_sell,
+                    cache.variant,
                 ),
             )
         }

@@ -1,0 +1,10 @@
+[package]
+name = "liana-web-async-trait"
+version = "0.1.0"
+edition = "2021"
+description = "async_trait whose futures need not be Send, for Liana in a browser"
+license-file = "../../../LICENCE"
+publish = false
+
+[lib]
+proc-macro = true

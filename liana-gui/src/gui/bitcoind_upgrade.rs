@@ -4,7 +4,7 @@ use std::{
     time::Duration,
 };
 
-use crate::compat::fs2::{lock_contended_error, FileExt};
+use fs2::{lock_contended_error, FileExt};
 use iced::{
     task,
     widget::{column, row, Space},
@@ -356,6 +356,7 @@ mod tests {
             start_internal_bitcoind,
             fiat_price: None,
             encrypted_backup_privacy_mode: false,
+            hide_buy_sell: false,
         }
     }
 

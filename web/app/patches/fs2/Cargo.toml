@@ -1,0 +1,10 @@
+# fs2 for browsers, which have no file locks.
+# Used through [patch.crates-io] in web/app/Cargo.toml only: desktop Liana is unaffected.
+[package]
+name = "fs2"
+version = "0.4.3"
+edition = "2021"
+publish = false
+
+[dependencies]
+liana-web-std = { path = "../../../platform/std" }

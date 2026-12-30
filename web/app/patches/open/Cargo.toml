@@ -1,0 +1,10 @@
+# open for browsers: opens the URL in a new tab.
+# Used through [patch.crates-io] in web/app/Cargo.toml only: desktop Liana is unaffected.
+[package]
+name = "open"
+version = "5.3.2"
+edition = "2021"
+publish = false
+
+[dependencies]
+liana-web-std = { path = "../../../platform/std" }
