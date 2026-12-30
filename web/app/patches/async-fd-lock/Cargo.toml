@@ -1,0 +1,10 @@
+# async-fd-lock for browsers, which have no file locks.
+# Used through [patch.crates-io] in web/app/Cargo.toml only: desktop Liana is unaffected.
+[package]
+name = "async-fd-lock"
+version = "0.2.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+tokio = "1"

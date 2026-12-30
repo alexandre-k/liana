@@ -1,15 +1,19 @@
 pub mod bip389;
-#[cfg(feature = "bitbox")]
+#[cfg(target_arch = "wasm32")]
+mod browser;
+#[cfg(target_arch = "wasm32")]
+pub use browser::{bitbox, coldcard, jade, specter};
+#[cfg(all(feature = "bitbox", not(target_arch = "wasm32")))]
 pub mod bitbox;
-#[cfg(feature = "coldcard")]
+#[cfg(all(feature = "coldcard", not(target_arch = "wasm32")))]
 pub mod coldcard;
-#[cfg(feature = "jade")]
+#[cfg(all(feature = "jade", not(target_arch = "wasm32")))]
 pub mod jade;
 #[cfg(feature = "ledger")]
 pub mod ledger;
-#[cfg(feature = "service")]
+#[cfg(all(feature = "service", not(target_arch = "wasm32")))]
 pub mod service;
-#[cfg(feature = "specter")]
+#[cfg(all(feature = "specter", not(target_arch = "wasm32")))]
 pub mod specter;
 pub mod utils;
 

@@ -6,7 +6,7 @@ use iced::futures::stream::LocalBoxStream as BoxStream;
 use iced::futures::Stream;
 use iced::Subscription;
 
-use crate::compat::MaybeSend;
+use iced_runtime::futures::MaybeSend;
 
 use std::hash::Hash;
 

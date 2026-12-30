@@ -35,6 +35,9 @@ use crate::{
 
 #[derive(Debug, Clone)]
 pub enum Message {
+    /// Browser build: like `ImportBackup`, from the cloud drive instead of a local file.
+    #[cfg(target_arch = "wasm32")]
+    ImportBackupFromCloud,
     UserActionDone(bool),
     Exit(Box<settings::WalletSettings>, Option<Bitcoind>),
     Clipboard(String),
@@ -73,9 +76,6 @@ pub enum Message {
     ExportXpub(String),
     ImportExport(ImportExportMessage),
     ImportBackup,
-    /// Browser build: like `ImportBackup`, from the cloud drive instead of a local file.
-    #[cfg(target_arch = "wasm32")]
-    ImportBackupFromCloud,
     WalletFromBackup((HashMap<Fingerprint, settings::KeySetting>, Backup)),
     WalletAliasEdited(String),
     LanguageEdited(SupportedLocale),

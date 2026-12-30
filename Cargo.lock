@@ -3325,12 +3325,12 @@ dependencies = [
  "bip329",
  "bip39",
  "getrandom 0.3.1",
+ "liana-web-std",
  "log",
  "miniscript",
  "rdrand",
  "serde",
  "serde_json",
- "web-time",
 ]
 
 [[package]]
@@ -3365,6 +3365,8 @@ dependencies = [
  "bip39",
  "getrandom 0.3.1",
  "liana",
+ "liana-web-async-trait",
+ "liana-web-std",
  "miniscript",
  "reqwest",
  "serde",
@@ -3404,13 +3406,14 @@ dependencies = [
  "iced",
  "iced_aw",
  "iced_runtime",
- "js-sys",
  "jsonrpc",
  "ledger_bitcoin_client",
  "liana",
  "liana-connect",
  "liana-i18n",
  "liana-ui",
+ "liana-web-async-trait",
+ "liana-web-std",
  "lianad",
  "libc",
  "log",
@@ -3426,10 +3429,6 @@ dependencies = [
  "toml 0.5.11",
  "tracing",
  "tracing-subscriber",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
- "web-time",
  "winresource",
  "zip",
 ]
@@ -3464,6 +3463,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "liana-web-async-trait"
+version = "0.1.0"
+
+[[package]]
+name = "liana-web-std"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "futures-channel",
+ "js-sys",
+ "log",
+ "wasm-bindgen",
+ "web-sys",
+ "web-time",
+]
+
+[[package]]
 name = "lianad"
 version = "16.0.0"
 dependencies = [
@@ -3475,6 +3492,7 @@ dependencies = [
  "getrandom 0.3.1",
  "jsonrpc",
  "liana",
+ "liana-web-std",
  "log",
  "miniscript",
  "rusqlite",
@@ -7112,7 +7130,6 @@ dependencies = [
  "thiserror 2.0.17",
  "wgpu-core-deps-apple",
  "wgpu-core-deps-emscripten",
- "wgpu-core-deps-wasm",
  "wgpu-core-deps-windows-linux-android",
  "wgpu-hal",
  "wgpu-types",
@@ -7132,15 +7149,6 @@ name = "wgpu-core-deps-emscripten"
 version = "27.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b06ac3444a95b0813ecfd81ddb2774b66220b264b3e2031152a4a29fda4da6b5"
-dependencies = [
- "wgpu-hal",
-]
-
-[[package]]
-name = "wgpu-core-deps-wasm"
-version = "27.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9b1027dcf3b027a877e44819df7ceb0e2e98578830f8cd34cd6c3c7c2a7a50b7"
 dependencies = [
  "wgpu-hal",
 ]

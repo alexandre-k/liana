@@ -1776,6 +1776,7 @@ dependencies = [
  "bip329",
  "bip39",
  "getrandom 0.3.1",
+ "liana-web-std",
  "log",
  "miniscript",
  "rdrand",
@@ -1825,6 +1826,20 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
+]
+
+[[package]]
+name = "liana-web-std"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "futures-channel",
+ "js-sys",
+ "log",
+ "wasm-bindgen",
+ "web-sys",
+ "web-time",
 ]
 
 [[package]]

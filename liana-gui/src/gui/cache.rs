@@ -1,6 +1,5 @@
-use crate::compat::time::Instant;
 use std::collections::HashMap;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::app::cache::{FiatPrice, FiatPriceRequest};
 use crate::services::fiat::{Currency, PriceSource};

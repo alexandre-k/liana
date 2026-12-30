@@ -4,7 +4,6 @@ use iced::{
     Alignment, Length, Subscription, Task,
 };
 
-use crate::compat::runtime::Handle;
 use liana::miniscript::bitcoin::Network;
 use liana_i18n::{self as i18n, SupportedLocale};
 use liana_ui::{
@@ -19,6 +18,7 @@ use liana_ui::{
     widget::{modal::Modal, Column, Container, Element, SpaceExt},
 };
 use lianad::config::ConfigError;
+use tokio::runtime::Handle;
 
 use crate::{
     app::{
@@ -406,12 +406,13 @@ fn displayed_networks(dir: &LianaDirectory) -> Vec<Network> {
 }
 
 fn has_existing_wallet(data_dir: &LianaDirectory, network: Network) -> bool {
-    crate::compat::path_exists(
-        &data_dir
-            .path()
-            .join(network.to_string())
-            .join(settings::SETTINGS_FILE_NAME),
-    )
+    #[cfg(target_arch = "wasm32")]
+    return crate::web::has_existing_wallet(data_dir, network);
+    data_dir
+        .path()
+        .join(network.to_string())
+        .join(settings::SETTINGS_FILE_NAME)
+        .exists()
 }
 
 #[allow(clippy::large_enum_variant)]
@@ -673,31 +674,33 @@ async fn check_network_datadir(path: NetworkDirectory) -> Result<State, String> 
     let mut daemon_config_path = path.clone().path().to_path_buf();
     daemon_config_path.push("daemon.toml");
 
-    if crate::compat::path_exists(&daemon_config_path) {
-        crate::compat::read_daemon_config(daemon_config_path.clone()).map_err(|e| match e {
-            ConfigError::FileNotFound | ConfigError::DatadirNotFound => {
-                t!(
-                    "launcher-read-daemon-config-failed",
-                    path = daemon_config_path.to_string_lossy()
-                )
-            }
-            ConfigError::ReadingFile(e) => {
-                if e.starts_with("Parsing configuration file: Error parsing descriptor") {
-                    t!("launcher-config-descriptor-origin-error")
-                } else {
+    if crate::web::path_exists(&daemon_config_path) {
+        lianad::config::Config::from_file(Some(daemon_config_path.clone())).map_err(
+            |e| match e {
+                ConfigError::FileNotFound | ConfigError::DatadirNotFound => {
                     t!(
                         "launcher-read-daemon-config-failed",
                         path = daemon_config_path.to_string_lossy()
                     )
                 }
-            }
-            ConfigError::UnexpectedDescriptor(_) => {
-                t!("launcher-config-descriptor-origin-error")
-            }
-            ConfigError::Unexpected(e) => {
-                t!("launcher-unexpected-error", error = e)
-            }
-        })?;
+                ConfigError::ReadingFile(e) => {
+                    if e.starts_with("Parsing configuration file: Error parsing descriptor") {
+                        t!("launcher-config-descriptor-origin-error")
+                    } else {
+                        t!(
+                            "launcher-read-daemon-config-failed",
+                            path = daemon_config_path.to_string_lossy()
+                        )
+                    }
+                }
+                ConfigError::UnexpectedDescriptor(_) => {
+                    t!("launcher-config-descriptor-origin-error")
+                }
+                ConfigError::Unexpected(e) => {
+                    t!("launcher-unexpected-error", error = e)
+                }
+            },
+        )?;
     }
 
     match settings::Settings::from_file(&path) {

@@ -63,3 +63,7 @@ bdk_electrum = { workspace = true, default-features = false, features = [ "use-r
 
 [dev-dependencies]
 liana = { path = "../liana", features = ["test-utils"] }
+
+# Browsers: see the end of src/lib.rs.
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+liana-web-std = { path = "../web/platform/std" }

@@ -8,16 +8,14 @@ pub struct NotSuccessResponseInfo {
     pub text: String,
 }
 
-#[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
-#[cfg_attr(not(target_arch = "wasm32"), async_trait)]
+#[async_trait]
 pub trait ResponseExt {
     async fn check_success(self) -> Result<Self, NotSuccessResponseInfo>
     where
         Self: Sized;
 }
 
-#[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
-#[cfg_attr(not(target_arch = "wasm32"), async_trait)]
+#[async_trait]
 impl ResponseExt for Response {
     async fn check_success(self) -> Result<Self, NotSuccessResponseInfo> {
         let status = self.status();

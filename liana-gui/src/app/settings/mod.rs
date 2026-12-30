@@ -7,11 +7,11 @@ pub use ui::SettingsUI;
 
 use std::collections::HashMap;
 
-use crate::compat::fd_lock::LockWrite;
-use crate::compat::fs::OpenOptions;
+use async_fd_lock::LockWrite;
 use liana::descriptors::LianaDescriptor;
 use serde::de::DeserializeOwned;
 use std::io::SeekFrom;
+use tokio::fs::OpenOptions;
 use tokio::io::AsyncSeekExt;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -122,7 +122,7 @@ impl LianaSettings {
         let mut path = network_dir.path().to_path_buf();
         path.push(SETTINGS_FILE_NAME);
 
-        crate::compat::std_fs::read(path)
+        std::fs::read(path)
             .map_err(|e| match e.kind() {
                 std::io::ErrorKind::NotFound => SettingsError::NotFound,
                 _ => SettingsError::ReadingFile(format!("Reading settings file: {e}")),
@@ -185,7 +185,7 @@ where
     F: FnOnce(S) -> S,
 {
     let path = network_dir.path().join(SETTINGS_FILE_NAME);
-    let file_exists = crate::compat::fs::try_exists(&path).await.unwrap_or(false);
+    let file_exists = tokio::fs::try_exists(&path).await.unwrap_or(false);
 
     let mut file = OpenOptions::new()
         .read(true)
@@ -214,7 +214,7 @@ where
     let settings = updater(settings);
 
     if settings.wallets().is_empty() {
-        crate::compat::fs::remove_file(&path)
+        tokio::fs::remove_file(&path)
             .await
             .map_err(|e| SettingsError::ReadingFile(e.to_string()))?;
         return Ok(());
@@ -571,19 +571,14 @@ impl std::fmt::Display for SettingsError {
 
 /// global settings.
 pub mod global {
-    use crate::compat::fs2::FileExt;
-    use crate::compat::std_fs::OpenOptions;
     use crate::dir::LianaDirectory;
-    #[cfg(not(target_arch = "wasm32"))]
     use async_hwi::bitbox::{ConfigError, NoiseConfig, NoiseConfigData};
+    use fs2::FileExt;
     use liana_i18n::SupportedLocale;
     use serde::{Deserialize, Serialize};
+    use std::fs::OpenOptions;
     use std::io::{Read, Seek, SeekFrom, Write};
     use std::path::PathBuf;
-
-    /// BitBox02 pairing data; browsers can't reach a BitBox02, so it is kept as is.
-    #[cfg(target_arch = "wasm32")]
-    type NoiseConfigData = serde_json::Value;
 
     pub const DEFAULT_FILE_NAME: &str = "global_settings.json";
 
@@ -656,9 +651,7 @@ pub mod global {
         where
             F: FnMut(&mut GlobalSettings),
         {
-            let exists = crate::compat::std_fs::metadata(path)
-                .map(|m| m.is_file())
-                .unwrap_or(false);
+            let exists = crate::web::is_file(path);
 
             let (mut global_settings, file) = if exists {
                 let mut file = OpenOptions::new()
@@ -677,8 +670,7 @@ pub mod global {
                     .map_err(|e| format!("Reading file: {e}"))?;
 
                 if !write {
-                    crate::compat::fs2::FileExt::unlock(&file)
-                        .map_err(|e| format!("Unlocking file: {e}"))?;
+                    fs2::FileExt::unlock(&file).map_err(|e| format!("Unlocking file: {e}"))?;
                 }
 
                 (
@@ -725,8 +717,7 @@ pub mod global {
                     .map_err(|e| format!("Failed to write file: {e}"))?;
                 file.set_len(content.len() as u64)
                     .map_err(|e| format!("Failed to truncate file: {e}"))?;
-                crate::compat::fs2::FileExt::unlock(&file)
-                    .map_err(|e| format!("Unlocking file: {e}"))?;
+                fs2::FileExt::unlock(&file).map_err(|e| format!("Unlocking file: {e}"))?;
             }
 
             Ok(())
@@ -738,15 +729,12 @@ pub mod global {
         pub noise_config: NoiseConfigData,
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     pub struct PersistedBitboxNoiseConfig {
         file_path: PathBuf,
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     impl async_hwi::bitbox::api::Threading for PersistedBitboxNoiseConfig {}
 
-    #[cfg(not(target_arch = "wasm32"))]
     impl PersistedBitboxNoiseConfig {
         /// Creates a new persisting noise config, which stores the pairing information in "bitbox.json"
         /// in the provided directory.
@@ -757,7 +745,6 @@ pub mod global {
         }
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     impl NoiseConfig for PersistedBitboxNoiseConfig {
         fn read_config(&self) -> Result<NoiseConfigData, ConfigError> {
             let res = GlobalSettings::load_bitbox_settings(&self.file_path)

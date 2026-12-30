@@ -1,9 +1,6 @@
-// Native-only code paths are compiled out in browsers, which leaves some items unused there.
-#![cfg_attr(target_arch = "wasm32", allow(unused))]
 pub mod app;
 pub mod args;
 pub mod backup;
-pub mod compat;
 pub mod daemon;
 #[cfg(feature = "debugger")]
 pub mod debug;
@@ -42,3 +39,10 @@ mod tests {
         assert!(gui_major >= lianad_major);
     }
 }
+
+// Browser build (web/): what stands in for std and async_trait there, and what only exists there.
+#[cfg(target_arch = "wasm32")]
+extern crate liana_web_async_trait as async_trait;
+#[cfg(target_arch = "wasm32")]
+extern crate liana_web_std as std;
+pub mod web;

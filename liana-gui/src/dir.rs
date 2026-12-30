@@ -17,7 +17,7 @@ impl LianaDirectory {
 
 impl LianaDirectory {
     pub fn exists(&self) -> bool {
-        crate::compat::path_exists(self.0.as_path())
+        crate::web::path_exists(self.0.as_path())
     }
     pub fn init(&self) -> Result<(), Box<dyn std::error::Error>> {
         create_directory(self.0.as_path())
@@ -77,7 +77,7 @@ impl NetworkDirectory {
 
 impl NetworkDirectory {
     pub fn exists(&self) -> bool {
-        crate::compat::path_exists(self.0.as_path())
+        crate::web::path_exists(self.0.as_path())
     }
     pub fn init(&self) -> Result<(), Box<dyn std::error::Error>> {
         create_directory(self.0.as_path())?;
@@ -104,7 +104,7 @@ impl BitcoindDirectory {
         BitcoindDirectory(p)
     }
     pub fn exists(&self) -> bool {
-        crate::compat::path_exists(self.0.as_path())
+        crate::web::path_exists(self.0.as_path())
     }
     pub fn init(&self) -> Result<(), Box<dyn std::error::Error>> {
         create_directory(self.0.as_path())
@@ -128,7 +128,7 @@ pub fn create_directory(datadir_path: &std::path::Path) -> Result<(), Box<dyn st
     // TODO: permissions on Windows..
     #[cfg(not(unix))]
     return {
-        crate::compat::std_fs::create_dir_all(datadir_path)?;
+        std::fs::create_dir_all(datadir_path)?;
         Ok(())
     };
 }

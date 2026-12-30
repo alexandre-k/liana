@@ -7,7 +7,6 @@ mod view;
 
 pub use context::{CompileInputs, Context, RemoteBackend};
 
-use crate::compat::runtime::Handle;
 pub use descriptor::Key;
 use iced::{clipboard, Subscription, Task};
 use liana::{
@@ -17,6 +16,7 @@ use liana::{
 use liana_ui::widget::Element;
 use lianad::config::{BitcoinBackend, BitcoindConfig, BitcoindRpcAuth, Config};
 use std::{collections::HashMap, fmt::Debug, ops::Deref};
+use tokio::runtime::Handle;
 use tracing::{error, info, warn};
 
 use std::io::Write;
@@ -280,7 +280,7 @@ impl LianaInstaller {
             }
             Message::Clipboard(s) => clipboard::write(s),
             Message::OpenUrl(url) => {
-                if let Err(e) = crate::compat::open_url(&url) {
+                if let Err(e) = open::that_detached(&url) {
                     tracing::error!("Error opening '{}': {}", url, e);
                 }
                 Task::none()
@@ -437,10 +437,7 @@ impl Installer<'_, Message> for LianaInstaller {
             network,
             destination_path.clone(),
             remote_backend.map(RemoteBackend::WithoutWallet).unwrap_or(
-                // In browsers the wallet always uses the web front end's node (see web/).
-                if matches!(network, Network::Bitcoin | Network::Signet)
-                    && !cfg!(target_arch = "wasm32")
-                {
+                if matches!(network, Network::Bitcoin | Network::Signet) {
                     RemoteBackend::Undefined
                 } else {
                     // The step for choosing the backend will be skipped.
@@ -448,6 +445,9 @@ impl Installer<'_, Message> for LianaInstaller {
                 },
             ),
         );
+        // In browsers the wallet always uses the web front end's node (see web/).
+        #[cfg(target_arch = "wasm32")]
+        let context = crate::web::use_page_node(context);
         let mut installer = LianaInstaller {
             network,
             datadir: destination_path.clone(),
@@ -685,7 +685,7 @@ pub async fn install_local_wallet(
         .path()
         .join(gui_config::DEFAULT_FILE_NAME)
         .to_path_buf();
-    if !crate::compat::path_exists(&gui_config_path) {
+    if !crate::web::path_exists(&gui_config_path) {
         create_and_write_file(
             &gui_config_path,
             toml::to_string(&gui_config::Config::new(
@@ -767,7 +767,7 @@ pub async fn create_remote_wallet(
         .path()
         .join(gui_config::DEFAULT_FILE_NAME)
         .to_path_buf();
-    if !crate::compat::path_exists(&gui_config_path) {
+    if !crate::web::path_exists(&gui_config_path) {
         create_and_write_file(
             &gui_config_path,
             toml::to_string(&gui_config::Config::new(false))
@@ -943,7 +943,7 @@ pub async fn import_remote_wallet(
         .path()
         .join(gui_config::DEFAULT_FILE_NAME)
         .to_path_buf();
-    if !crate::compat::path_exists(&gui_config_path) {
+    if !crate::web::path_exists(&gui_config_path) {
         create_and_write_file(
             &gui_config_path,
             toml::to_string(&gui_config::Config::new(false))
@@ -976,8 +976,8 @@ pub async fn import_remote_wallet(
 }
 
 pub fn create_and_write_file(path: &Path, data: &[u8]) -> Result<(), Error> {
-    let mut file = crate::compat::std_fs::File::create(path)
-        .map_err(|e| Error::CannotCreateFile(e.to_string()))?;
+    let mut file =
+        std::fs::File::create(path).map_err(|e| Error::CannotCreateFile(e.to_string()))?;
     file.write_all(data)
         .map_err(|e| Error::CannotWriteToFile(e.to_string()))?;
     Ok(())
@@ -988,11 +988,11 @@ pub fn extract_daemon_config(ctx: &Context, settings: &WalletSettings) -> Result
         .liana_directory
         .network_directory(ctx.bitcoin_config.network)
         .lianad_data_directory(&settings.wallet_id());
-    crate::compat::init_daemon_datadir(&data_directory)
+    data_directory
+        .init()
         .map_err(|e| Error::CannotCreateDatadir(e.to_string()))?;
 
-    let data_directory = data_directory.path().to_path_buf();
-    let data_directory = crate::compat::canonicalize(&data_directory)
+    let data_directory = crate::web::canonicalize(data_directory.path())
         .map_err(|e| Error::Unexpected(t!("installer-canonicalize-datadir-failed", error = e)))?;
     let bitcoin_backend = if let Some(BitcoinBackend::Bitcoind(BitcoindConfig {
         rpc_auth: BitcoindRpcAuth::CookieFile(cookie_path),

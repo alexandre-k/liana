@@ -1,0 +1,19 @@
+[package]
+name = "liana-web-std"
+version = "0.1.0"
+edition = "2021"
+description = "The standard library as Liana sees it in a browser: std, with files, clock and process id that work there"
+license-file = "../../../LICENCE"
+publish = false
+
+[dependencies]
+# Re-exported for liana-web-async-trait.
+async-trait = "0.1"
+base64 = "0.22"
+futures-channel = "0.3"
+# With its futures, as wasm-bindgen-futures depends on tokio, which web/app replaces.
+js-sys = "0.3.106"
+log = "0.4"
+wasm-bindgen = "0.2"
+web-sys = { version = "0.3", features = ["Window", "Storage", "Document", "Element", "HtmlElement", "HtmlInputElement", "HtmlAnchorElement", "CssStyleDeclaration", "Blob", "Url", "File", "FileList"] }
+web-time = "1"

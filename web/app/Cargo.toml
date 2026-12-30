@@ -34,6 +34,13 @@ getrandom03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
 async-hwi = { path = "patches/async-hwi" }
 # Clipboard for browsers (see patches/window_clipboard/Cargo.toml).
 window_clipboard = { path = "patches/window_clipboard" }
+# What Liana uses of these, for browsers (see each Cargo.toml).
+tokio = { path = "patches/tokio" }
+async-fd-lock = { path = "patches/async-fd-lock" }
+dirs = { path = "patches/dirs" }
+fs2 = { path = "patches/fs2" }
+open = { path = "patches/open" }
+rfd = { path = "patches/rfd" }
 iced = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
 iced_core = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }
 iced_runtime = { git = "https://github.com/wizardsardine/iced", rev = "ccf011541eff660ed2bc6a01f9f00e150b501453" }

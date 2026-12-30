@@ -1,0 +1,7 @@
+# dirs for browsers, which have no home directory: the root of the browser's files.
+# Used through [patch.crates-io] in web/app/Cargo.toml only: desktop Liana is unaffected.
+[package]
+name = "dirs"
+version = "5.0.1"
+edition = "2021"
+publish = false

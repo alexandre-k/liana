@@ -61,8 +61,7 @@ impl<C: Client> Lianad<C> {
     }
 }
 
-#[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
-#[cfg_attr(not(target_arch = "wasm32"), async_trait)]
+#[async_trait]
 impl<C: Client + Send + Sync + Debug> Daemon for Lianad<C> {
     fn backend(&self) -> DaemonBackend {
         DaemonBackend::ExternalLianad
