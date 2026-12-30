@@ -48,6 +48,7 @@ use liana_ui::{
 use crate::node::electrum::validate_domain_checkbox;
 use crate::{
     app::settings,
+    device::Device,
     help,
     hw::HardwareWallet,
     installer::{
@@ -353,94 +354,96 @@ pub fn signer_xpubs<'a>(
     xpubs: &'a [String],
     words: &'a [&'static str; 12],
     did_backup: bool,
+    options_expanded: bool,
 ) -> Element<'a, Message> {
-    Container::new(
-        Column::new()
-            .push(
-                Button::new(
-                    Row::new().align_y(Alignment::Center).push(
-                        Column::new()
-                            .push(text(t!("installer-generate-mnemonic")).bold())
-                            .push(
-                                text(t!("installer-backup-mnemonic-warning"))
-                                    .small()
-                                    .style(theme::text::warning),
-                            )
-                            .spacing(5)
-                            .width(Length::Fill),
-                    ),
-                )
-                .on_press(Message::UseHotSigner)
-                .padding(10)
-                .style(theme::button::secondary)
-                .width(Length::Fill),
-            )
-            .push_maybe(if xpubs.is_empty() {
-                None
-            } else {
-                Some(separation().width(Length::Fill))
-            })
-            .push_maybe(if xpubs.is_empty() {
-                None
-            } else {
-                Some(
-                    Container::new(words.iter().enumerate().fold(
-                        Column::new().spacing(5),
-                        |acc, (i, w)| {
-                            acc.push(
-                                Row::new()
-                                    .align_y(Alignment::End)
-                                    .push(
-                                        Container::new(text(format!("#{}", i + 1)).small())
-                                            .width(Length::Fixed(50.0)),
-                                    )
-                                    .push(text(*w).bold()),
-                            )
-                        },
-                    ))
-                    .padding(15),
-                )
-            })
-            .push_maybe(if !xpubs.is_empty() {
-                Some(
-                    Container::new(
-                        checkbox(did_backup)
-                            .label(t!("installer-backed-up-mnemonic-show-xpub"))
-                            .on_toggle(Message::UserActionDone),
+    let header = row![
+        modal::optional_section(
+            options_expanded,
+            t!("common-other-options"),
+            || Message::ShowShareXpubsOptions(true),
+            || Message::ShowShareXpubsOptions(false),
+        ),
+        Space::fill_width(),
+    ];
+
+    let signer: Option<Element<'a, Message>> = options_expanded.then(|| {
+        Container::new(
+            Column::new()
+                .push(modal::generate_mnemonic_entry(Some(|| {
+                    Message::UseHotSigner
+                })))
+                .push_maybe(if xpubs.is_empty() {
+                    None
+                } else {
+                    Some(separation().width(Length::Fill))
+                })
+                .push_maybe(if xpubs.is_empty() {
+                    None
+                } else {
+                    Some(
+                        Container::new(words.iter().enumerate().fold(
+                            Column::new().spacing(5),
+                            |acc, (i, w)| {
+                                acc.push(
+                                    Row::new()
+                                        .align_y(Alignment::End)
+                                        .push(
+                                            Container::new(text(format!("#{}", i + 1)).small())
+                                                .width(Length::Fixed(50.0)),
+                                        )
+                                        .push(text(*w).bold()),
+                                )
+                            },
+                        ))
+                        .padding(15),
                     )
-                    .padding(10),
-                )
-            } else {
-                None
-            })
-            .push_maybe(if !xpubs.is_empty() && did_backup {
-                Some(xpubs.iter().fold(Column::new().padding(15), |col, xpub| {
-                    col.push(
-                        Row::new()
-                            .spacing(5)
-                            .align_y(Alignment::Center)
-                            .push(
-                                Container::new(scrollable::horizontal_thin(
-                                    Container::new(text(xpub).small()).padding(10),
-                                ))
-                                .width(Length::Fill),
-                            )
-                            .push(
-                                Container::new(
-                                    button::primary(Some(icon::backup_icon()), t!("btn-export"))
+                })
+                .push_maybe(if !xpubs.is_empty() {
+                    Some(
+                        Container::new(
+                            checkbox(did_backup)
+                                .label(t!("installer-backed-up-mnemonic-show-xpub"))
+                                .on_toggle(Message::UserActionDone),
+                        )
+                        .padding(10),
+                    )
+                } else {
+                    None
+                })
+                .push_maybe(if !xpubs.is_empty() && did_backup {
+                    Some(xpubs.iter().fold(Column::new().padding(15), |col, xpub| {
+                        col.push(
+                            Row::new()
+                                .spacing(5)
+                                .align_y(Alignment::Center)
+                                .push(
+                                    Container::new(scrollable::horizontal_thin(
+                                        Container::new(text(xpub).small()).padding(10),
+                                    ))
+                                    .width(Length::Fill),
+                                )
+                                .push(
+                                    Container::new(
+                                        button::primary(
+                                            Some(icon::backup_icon()),
+                                            t!("btn-export"),
+                                        )
                                         .on_press(Message::ExportXpub(xpub.clone()))
                                         .width(Length::Shrink),
-                                )
-                                .padding(10),
-                            ),
-                    )
-                }))
-            } else {
-                None
-            }),
-    )
-    .style(theme::card::simple)
-    .into()
+                                    )
+                                    .padding(10),
+                                ),
+                        )
+                    }))
+                } else {
+                    None
+                }),
+        )
+        .style(theme::card::simple)
+        .into()
+    });
+
+    column![header, signer].spacing(10).into()
 }
 
 pub fn hardware_wallet_xpubs<'a>(
@@ -477,7 +480,7 @@ pub fn hardware_wallet_xpubs<'a>(
                 )
             }
         }
-        _ => crate::view::hw::unusable_device_entry(hw),
+        _ => crate::view::hw::unusable_device_entry(hw, EntryWidth::Standard),
     };
     Container::new(
         Column::new()
@@ -546,7 +549,6 @@ pub fn share_xpubs<'a>(
             } else {
                 Column::with_children(hws).spacing(10).into()
             },
-            Container::new(new::b5_bold(t!("installer-create-random-key"))).width(Length::Fill),
             signer,
             Space::with_height(10),
         ]
@@ -584,6 +586,7 @@ pub fn register_descriptor<'a>(
     email: Option<&'a str>,
     descriptor: &'a LianaDescriptor,
     hws: &'a [HardwareWallet],
+    airgapped_signers: &'a [Device],
     registered: &HashSet<bitcoin::bip32::Fingerprint>,
     error: Option<&Error>,
     processing: bool,
@@ -610,7 +613,24 @@ pub fn register_descriptor<'a>(
         new::b5_bold(t!("installer-select-device-register-if-needed"))
     })
     .width(Length::Fill);
-    let devices: Element<'a, Message> = if hws.is_empty() {
+    let airgapped_entries = airgapped_signers.iter().map(|signer| {
+        let fingerprint = signer.fingerprint;
+        let status = if registered.contains(&fingerprint) {
+            DeviceStatus::Selected
+        } else {
+            DeviceStatus::None
+        };
+        Container::new(modal::airgapped_signer_entry(
+            Some(format!("#{fingerprint}")),
+            Some(signer.label()),
+            signer.alias.as_ref(),
+            status,
+            Some(Message::SelectAirgappedSigner(fingerprint)),
+        ))
+        .width(EntryWidth::Standard)
+        .into()
+    });
+    let devices: Element<'a, Message> = if hws.is_empty() && airgapped_signers.is_empty() {
         modal::modal_no_devices_placeholder()
     } else {
         Column::with_children(hws.iter().enumerate().map(|(i, hw)| {
@@ -630,6 +650,7 @@ pub fn register_descriptor<'a>(
             );
             Container::new(entry).width(EntryWidth::Standard).into()
         }))
+        .extend(airgapped_entries)
         .spacing(10)
         .into()
     };
@@ -854,7 +875,7 @@ fn display_policy(
             if *sequence == u16::MAX
                 && recovery_keys
                     .iter()
-                    .all(|fg| keys.get(fg).is_some_and(|k| k.provider_key.is_some()))
+                    .all(|fg| keys.get(fg).is_some_and(|k| k.provider_key))
             {
                 t!("policy-safety-net-path")
             } else {

@@ -36,6 +36,29 @@ pub use browser::*;
 #[cfg(target_arch = "wasm32")]
 pub mod cloud_backup;
 
+/// The pictures of a QR scan, recorded for a bug report. Browsers don't get this far: the camera
+/// library runs on a thread, which they refuse, so scanning ends with an error first.
+#[cfg(target_arch = "wasm32")]
+pub mod recorder {
+    use std::{io, path::Path};
+
+    pub const PACKAGE_EXTENSION: &str = "tar.gz";
+
+    pub enum Package {}
+
+    impl Package {
+        pub fn create(_: &Path) -> io::Result<Self> {
+            Err(io::ErrorKind::Unsupported.into())
+        }
+        pub fn add(&mut self, _: &str, _: &[u8]) -> io::Result<()> {
+            match *self {}
+        }
+        pub fn finish(self) -> io::Result<()> {
+            match self {}
+        }
+    }
+}
+
 #[cfg(target_arch = "wasm32")]
 mod browser {
     use liana::miniscript::bitcoin::Network;

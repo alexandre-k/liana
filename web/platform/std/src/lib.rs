@@ -23,7 +23,9 @@ mod store;
 /// `std::time` with the browser's clock (std's `now` panics there).
 pub mod time {
     pub use ::std::time::*;
-    pub use web_time::{Instant, SystemTime, SystemTimeError, UNIX_EPOCH};
+    // The one that iced's timers give in browsers.
+    pub use wasmtimer::std::Instant;
+    pub use web_time::{SystemTime, SystemTimeError, UNIX_EPOCH};
 }
 
 /// `std::process` with an `id` that doesn't panic.

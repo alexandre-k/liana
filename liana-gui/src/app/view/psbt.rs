@@ -44,9 +44,10 @@ use crate::{
         },
     },
     daemon::model::{Coin, SpendTx},
+    device::{self, Device},
     hw::HardwareWallet,
     t,
-    view::hw::{device_list_entry, HwRowMode},
+    view::hw::{device_list_entry, end_of_life_ledger_notice, HwRowMode},
 };
 
 /// Indent of the conflicting transactions listed under the broadcast warning.
@@ -366,16 +367,32 @@ fn change_view<'a>(
 pub fn sign_action<'a>(
     warning: Option<&Error>,
     hws: &'a [HardwareWallet],
+    devices: &'a [Device],
+    keys_aliases: &'a HashMap<Fingerprint, String>,
     descriptor: &LianaDescriptor,
     signer: Option<Fingerprint>,
     signer_alias: Option<&'a String>,
     signed: &HashSet<Fingerprint>,
     signing: &HashSet<Fingerprint>,
     recovery_timelock: Option<u16>,
+    options_open: bool,
 ) -> Element<'a, Message> {
     let title = t!("psbt-select-signing-device");
+    let airgapped_signers: Vec<&Device> = device::unplugged(devices, hws)
+        .filter(|device| device.airgapped().is_some())
+        .collect();
+    // keys that signed without a row of their own, e.g. a QR device not saved in the wallet
+    let listed: HashSet<Fingerprint> = hws
+        .iter()
+        .filter_map(HardwareWallet::fingerprint)
+        .chain(airgapped_signers.iter().map(|device| device.fingerprint))
+        .chain(signer)
+        .collect();
+    let mut signed_unlisted: Vec<Fingerprint> = signed.difference(&listed).copied().collect();
+    signed_unlisted.sort();
 
-    let mut signers: Vec<Element<'a, Message>> = if hws.is_empty() {
+    let no_signers = hws.is_empty() && airgapped_signers.is_empty() && signed_unlisted.is_empty();
+    let mut signers: Vec<Element<'a, Message>> = if no_signers {
         vec![modal::modal_no_devices_placeholder()]
     } else {
         hws.iter()
@@ -402,6 +419,44 @@ pub fn sign_action<'a>(
             .collect()
     };
 
+    for airgapped_signer in airgapped_signers {
+        let fingerprint = airgapped_signer.fingerprint;
+        let can_sign = descriptor.contains_fingerprint_in_path(fingerprint, recovery_timelock);
+        let status = if signed.contains(&fingerprint) {
+            DeviceStatus::Signed
+        } else if !can_sign {
+            DeviceStatus::NotInPath
+        } else {
+            DeviceStatus::None
+        };
+        signers.push(modal::airgapped_signer_entry(
+            Some(format!("#{fingerprint}")),
+            Some(airgapped_signer.label()),
+            keys_aliases
+                .get(&fingerprint)
+                .or(airgapped_signer.alias.as_ref()),
+            status,
+            (can_sign && !signed.contains(&fingerprint)).then_some(Message::Spend(
+                SpendTxMessage::SelectAirgappedSigner(fingerprint),
+            )),
+        ));
+    }
+
+    for fingerprint in signed_unlisted {
+        let device = devices
+            .iter()
+            .find(|device| device.fingerprint == fingerprint);
+        signers.push(modal::device_entry(
+            Some(format!("#{fingerprint}")),
+            device.map(Device::label),
+            keys_aliases
+                .get(&fingerprint)
+                .or(device.and_then(|device| device.alias.as_ref())),
+            DeviceStatus::Signed,
+            None,
+        ));
+    }
+
     signers.extend(signer.map(|fingerprint| {
         let can_sign = descriptor.contains_fingerprint_in_path(fingerprint, recovery_timelock);
         let select_msg = can_sign.then_some(Message::Spend(SpendTxMessage::SelectHotSigner));
@@ -416,7 +471,24 @@ pub fn sign_action<'a>(
         }
     }));
 
+    signers.push(modal::optional_section(
+        options_open,
+        t!("common-other-options"),
+        || Message::Spend(SpendTxMessage::ShowSignOptions(true)),
+        || Message::Spend(SpendTxMessage::ShowSignOptions(false)),
+    ));
+    if options_open {
+        signers.push(modal::sign_qr_entry(Some(|| {
+            Message::Spend(SpendTxMessage::SelectAnyAirgappedSigner)
+        })));
+    }
+
+    let end_of_life_ledger = end_of_life_ledger_notice(
+        hws,
+        Message::OpenUrl(crate::help::LEDGER_DOCS_URL.to_string()),
+    );
     let signers = Column::from_vec(signers)
+        .push(end_of_life_ledger)
         .align_x(Alignment::Center)
         .spacing(VSpacing::S)
         .width(Length::Fill);

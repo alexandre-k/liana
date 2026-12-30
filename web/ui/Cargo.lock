@@ -376,6 +376,48 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1628fb46dfa0b37568d12e5edd512553eccf6a22a78e8bde00bb4aed84d5bdbf"
 
 [[package]]
+name = "bwk-bbqr"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e2bbc00335f0d8120b0432d373f3117681b5c8577754e6b334e1e99d0c852404"
+dependencies = [
+ "bwk-deflate",
+ "bwk-error",
+]
+
+[[package]]
+name = "bwk-deflate"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "149f047f3b93ee8fd4f5e660687fa8e31eb705bbd4c90fa84c6e08950fc72205"
+dependencies = [
+ "bwk-error",
+]
+
+[[package]]
+name = "bwk-error"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9731e751830e94976bf86617b4daa4f33463d433e4a4ab83f975365e52479acb"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.98",
+]
+
+[[package]]
+name = "bwk-qr"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "89b002a9d963698adb3961dfec55a224c501d69e577b08ad6042a02b00fd2af4"
+dependencies = [
+ "bwk-error",
+ "qrcodegen",
+ "quircs",
+ "serde",
+]
+
+[[package]]
 name = "bytemuck"
 version = "1.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1770,7 +1812,7 @@ dependencies = [
 
 [[package]]
 name = "liana"
-version = "16.0.0"
+version = "17.0.0"
 dependencies = [
  "bdk_coin_select",
  "bip329",
@@ -1799,9 +1841,11 @@ version = "0.1.0"
 
 [[package]]
 name = "liana-ui"
-version = "16.0.0"
+version = "17.0.0"
 dependencies = [
  "bitcoin",
+ "bwk-bbqr",
+ "bwk-qr",
  "chrono",
  "iced",
  "iced_aw",
@@ -1838,6 +1882,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
+ "wasmtimer",
  "web-sys",
  "web-time",
 ]
@@ -2778,10 +2823,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "166f136dfdb199f98186f3649cf7a0536534a61417a1a30221b492b4fb60ce3f"
 
 [[package]]
+name = "qrcodegen"
+version = "1.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4339fc7a1021c9c1621d87f5e3505f2805c8c105420ba2f2a4df86814590c142"
+
+[[package]]
 name = "quick-error"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a993555f31e5a609f617c12db6250dedcac1b0a85076912c436e6fc9b2c8e6a3"
+
+[[package]]
+name = "quircs"
+version = "0.10.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d71dee9e56835add6f9c26227e6c690b19eda9414f5affc666c3ec833ba140dc"
+dependencies = [
+ "num-derive",
+ "num-traits",
+ "thiserror 2.0.17",
+]
 
 [[package]]
 name = "quote"

@@ -6,6 +6,7 @@ use std::{
 
 use crate::{
     app::{settings, wallet::Wallet},
+    device::Device,
     dir::LianaDirectory,
 };
 use async_hwi::{
@@ -113,6 +114,13 @@ impl HardwareWallet {
     pub fn is_supported(&self) -> bool {
         matches!(self, Self::Supported { .. })
     }
+
+    pub fn is_end_of_life_ledger(&self) -> bool {
+        match self {
+            Self::Supported { kind, version, .. } => is_end_of_life_ledger(kind, version.as_ref()),
+            _ => false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -143,6 +151,28 @@ pub enum HardwareWalletMessage {
     Error(String),
     List(ConnectedList),
     Unlocked(String, Result<HardwareWallet, async_hwi::Error>),
+}
+
+impl HardwareWalletMessage {
+    /// The supported devices this message reports as connected or unlocked.
+    pub fn seen_devices(&self) -> Vec<Device> {
+        let seen: Vec<&HardwareWallet> = match self {
+            Self::List(list) => list.new.iter().collect(),
+            Self::Unlocked(_, Ok(hw)) => vec![hw],
+            Self::Unlocked(_, Err(_)) | Self::Error(_) => Vec::new(),
+        };
+        seen.into_iter()
+            .filter_map(|hw| match hw {
+                HardwareWallet::Supported {
+                    kind,
+                    fingerprint,
+                    version,
+                    ..
+                } => Some(Device::from_usb(*kind, *fingerprint, version.as_ref())),
+                HardwareWallet::Unsupported { .. } | HardwareWallet::Locked { .. } => None,
+            })
+            .collect()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -733,39 +763,38 @@ async fn handle_ledger_device<'a, T: async_hwi::ledger::Transport + Sync + Send 
         device.get_version().await,
     ) {
         (Ok(fingerprint), Ok(version)) => {
-            if ledger_version_supported(&version) {
-                let mut registered = false;
-                if let Some(w) = &wallet {
-                    if let Some(cfg) = w
-                        .hardware_wallets
-                        .iter()
-                        .find(|cfg| cfg.fingerprint == fingerprint)
-                    {
-                        device = device
-                            .with_wallet(&w.name, &w.main_descriptor.to_string(), Some(cfg.token()))
-                            .expect("Configuration must be correct");
-                        registered = true;
-                    }
-                }
-                Ok(HardwareWallet::Supported {
-                    id,
-                    kind: device.device_kind(),
-                    fingerprint,
-                    device: Arc::new(device),
-                    version: Some(version),
-                    registered: Some(registered),
-                    alias: keys_aliases.get(&fingerprint).cloned(),
-                })
-            } else {
-                Ok(HardwareWallet::Unsupported {
+            if !ledger_version_supported(&version) {
+                return Ok(HardwareWallet::Unsupported {
                     id,
                     kind: device.device_kind(),
                     version: Some(version),
                     reason: UnsupportedReason::Version {
                         minimal_supported_version: LEDGER_MIN_VERSION.to_string(),
                     },
-                })
+                });
             }
+            let mut registered = false;
+            if let Some(w) = &wallet {
+                if let Some(cfg) = w
+                    .hardware_wallets
+                    .iter()
+                    .find(|cfg| cfg.fingerprint == fingerprint)
+                {
+                    device = device
+                        .with_wallet(&w.name, &w.main_descriptor.to_string(), Some(cfg.token()))
+                        .expect("Configuration must be correct");
+                    registered = true;
+                }
+            }
+            Ok(HardwareWallet::Supported {
+                id,
+                kind: device.device_kind(),
+                fingerprint,
+                device: Arc::new(device),
+                version: Some(version),
+                registered: Some(registered),
+                alias: keys_aliases.get(&fingerprint).cloned(),
+            })
         }
         (_, _) => Ok(HardwareWallet::Unsupported {
             id,
@@ -874,15 +903,30 @@ impl<T> AsRef<T> for AsRefWrap<'_, T> {
     }
 }
 
-const LEDGER_MIN_VERSION: Version = Version {
+pub const LEDGER_MIN_VERSION: Version = Version {
     major: 2,
     minor: 6,
     patch: 0,
     prerelease: None,
 };
 
+/// Last version of the Bitcoin application released for end-of-life Ledger devices. It is the
+/// only version older than [`LEDGER_MIN_VERSION`] still allowed, and the user is warned.
+const LEDGER_END_OF_LIFE_VERSION: Version = Version {
+    major: 2,
+    minor: 2,
+    patch: 10,
+    prerelease: None,
+};
+
 fn ledger_version_supported(version: &Version) -> bool {
-    *version >= LEDGER_MIN_VERSION
+    *version >= LEDGER_MIN_VERSION || *version == LEDGER_END_OF_LIFE_VERSION
+}
+
+/// Whether the device is an end-of-life Ledger, stuck on [`LEDGER_END_OF_LIFE_VERSION`].
+pub fn is_end_of_life_ledger(kind: &DeviceKind, version: Option<&Version>) -> bool {
+    matches!(kind, DeviceKind::Ledger | DeviceKind::LedgerSimulator)
+        && version.is_some_and(|v| *v == LEDGER_END_OF_LIFE_VERSION)
 }
 
 // Kind and minimal version of devices supporting tapminiscript.
